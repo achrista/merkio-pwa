@@ -1,26 +1,53 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X, GripVertical } from 'lucide-react'
 import { CATEGORY_ICONS } from './ItemRow'
 
 const BLUE = '#0050AA'
 
-// Kategorie-Reihenfolge per Ziehen ändern (HTML5 Drag-and-Drop).
+// Kategorie-Reihenfolge per Ziehen am Griff ändern. Pointer-Ereignisse statt
+// HTML5-Drag-and-Drop, damit es auch mit dem Finger geht (Touchscreens kennen
+// kein HTML5-Drag-and-Drop). Gleiches Verfahren wie im Orte-Dialog.
 export default function CategoryOrderDialog({ order, onClose, onSave }) {
   const { t } = useTranslation()
   const [items, setItems] = useState(order)
   const [dragIndex, setDragIndex] = useState(null)
+  const drag = useRef(null) // { pointerId, startY, index, rowH }
+  const itemsRef = useRef(items)
+  itemsRef.current = items
 
-  function onDragOver(e, i) {
+  function onGripDown(e, i) {
     e.preventDefault()
-    if (dragIndex === null || dragIndex === i) return
-    setItems((prev) => {
-      const next = [...prev]
-      const [moved] = next.splice(dragIndex, 1)
-      next.splice(i, 0, moved)
-      return next
-    })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const row = e.currentTarget.closest('[data-cat-row]')
+    drag.current = { pointerId: e.pointerId, startY: e.clientY, index: i, rowH: row?.offsetHeight || 44 }
     setDragIndex(i)
+  }
+
+  function onGripMove(e) {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    // ab einer halben Zeile den Platz tauschen
+    const steps = Math.round((e.clientY - d.startY) / d.rowH)
+    if (steps === 0) return
+    const from = d.index
+    const to = Math.max(0, Math.min(itemsRef.current.length - 1, from + steps))
+    if (to === from) return
+    const next = [...itemsRef.current]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    itemsRef.current = next
+    setItems(next)
+    d.startY += (to - from) * d.rowH
+    d.index = to
+    setDragIndex(to)
+  }
+
+  function onGripUp(e) {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    drag.current = null
+    setDragIndex(null)
   }
 
   return (
@@ -42,13 +69,21 @@ export default function CategoryOrderDialog({ order, onClose, onSave }) {
           {items.map((key, i) => (
             <div
               key={key}
-              draggable
-              onDragStart={() => setDragIndex(i)}
-              onDragOver={(e) => onDragOver(e, i)}
-              onDragEnd={() => setDragIndex(null)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-move border ${dragIndex === i ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-gray-50'}`}
+              data-cat-row
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border select-none ${dragIndex === i ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-gray-50'}`}
             >
-              <GripVertical size={18} className="text-gray-400 shrink-0" />
+              <span
+                role="button"
+                aria-label={t('inventory.drag_handle')}
+                onPointerDown={(e) => onGripDown(e, i)}
+                onPointerMove={onGripMove}
+                onPointerUp={onGripUp}
+                onPointerCancel={onGripUp}
+                className="p-1.5 -m-1.5 shrink-0 cursor-grab active:cursor-grabbing text-gray-400"
+                style={{ touchAction: 'none' }}
+              >
+                <GripVertical size={18} />
+              </span>
               <span className="text-lg">{CATEGORY_ICONS[key] ?? '📦'}</span>
               <span className="text-sm text-gray-800">{t('items.cat_' + key)}</span>
             </div>
