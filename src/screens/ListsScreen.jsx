@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, ShoppingCart, CheckSquare, StickyNote, ChefHat, ChevronRight } from 'lucide-react'
+import { Plus, ShoppingCart, CheckSquare, StickyNote, ChefHat, Package, ChevronRight } from 'lucide-react'
 import api from '../api/client'
 
 const BLUE = '#0050AA'
@@ -12,6 +12,7 @@ function ListTypeIcon({ type, size = 20 }) {
   if (type === 'todo') return <CheckSquare size={size} color={BLUE} />
   if (type === 'notes') return <StickyNote size={size} color={BLUE} />
   if (type === 'recipes') return <ChefHat size={size} color={BLUE} />
+  if (type === 'inventory') return <Package size={size} color={BLUE} />
   return <ShoppingCart size={size} color={BLUE} />
 }
 
@@ -27,6 +28,7 @@ function CreateListDialog({ groupId, onClose, onCreated }) {
     ['todo', t('lists.type_todo')],
     ['notes', t('lists.type_notes')],
     ['recipes', t('lists.type_recipes')],
+    ['inventory', t('lists.type_inventory')],
   ]
 
   async function handleSubmit(e) {

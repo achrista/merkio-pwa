@@ -2,13 +2,16 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine } from 'lucide-react'
 import api from '../api/client'
 import NoteEditor from '../components/NoteEditor'
 import ItemRow, { CATEGORY_ICONS } from '../components/ItemRow'
 import ItemDetailModal from '../components/ItemDetailModal'
 import RecipeDialog from '../components/RecipeDialog'
 import CategoryOrderDialog from '../components/CategoryOrderDialog'
+import BarcodeScanner from '../components/BarcodeScanner'
+import { ScanNameDialog } from '../components/ScanDialogs'
+import { lookupBarcode, saveBarcodeName } from '../utils/barcode'
 import { useListEvents } from '../utils/useListEvents'
 import { parseItemInput, isSimilarName, mergeQuantity } from '../utils/itemInput'
 import { resolveCategoryOrder, mergeCategoryOrder, SHOPPING_CATEGORIES, TODO_CATEGORIES } from '../utils/categories'
@@ -35,6 +38,9 @@ export default function ItemsScreen() {
   const [noteExpanded, setNoteExpanded] = useState(false)
   const [noteText, setNoteText] = useState('')
   const inputRef = useRef(null)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanMode, setScanMode] = useState('add')
+  const [namePrompt, setNamePrompt] = useState(null) // { code, resolve }
 
   // List meta (type + name) — not included in the items response
   const { data: listMeta } = useQuery({
@@ -282,6 +288,61 @@ export default function ItemsScreen() {
     } catch (err) { console.error('saveCategoryOrder failed', err) }
   }
 
+  // ── Barcode-Scan (nur Einkaufslisten) ──────────────────────────────────────
+  const freshItems = () => queryClient.getQueryData(['items', Number(listId)])?.items ?? []
+
+  async function scanProduct(code) {
+    const known = freshItems().find((i) => i.barcode === code)
+    if (known) return { name: known.name, iconKey: known.iconKey }
+    const res = await lookupBarcode(groupId, code)
+    if (res.found) return { name: res.name, iconKey: res.iconKey }
+    const named = await new Promise((resolve) => setNamePrompt({ code, resolve }))
+    if (!named) return null
+    await saveBarcodeName(groupId, code, named.name, named.iconKey)
+    return named
+  }
+
+  async function createScanned(product, code) {
+    const body = { name: product.name, barcode: code }
+    if (product.iconKey) { body.iconKey = product.iconKey; body.category = product.iconKey }
+    const r = await api.post(`/lists/${listId}/items`, body)
+    invalidate()
+    return r.data.item
+  }
+
+  async function onScan(code, mode) {
+    const product = await scanProduct(code)
+    if (!product) return null
+    const open = freshItems().filter((i) => !i.checked)
+    const match = open.find((i) => i.barcode === code) ?? open.find((i) => isSimilarName(i.name, product.name))
+    if (mode === 'check') {
+      if (match) {
+        await patchItem(match, { checked: true })
+        return { text: t('scan.checked', { name: match.name }) }
+      }
+      return {
+        text: t('scan.not_on_list', { name: product.name }),
+        ok: false,
+        action: {
+          label: t('scan.add_and_check'),
+          run: async () => {
+            const created = await createScanned(product, code)
+            await api.patch(`/items/${created.id}`, { checked: true, baseUpdatedAt: created.updatedAt })
+            invalidate()
+          },
+        },
+      }
+    }
+    // Hinzufügen: steht es schon drauf, Menge um 1 erhöhen (Duplikat-Logik wie beim Tippen)
+    if (match) {
+      const merged = mergeQuantity([match.quantity, match.unit].filter(Boolean).join(' '), '1')
+      await patchItem(match, { quantity: merged, unit: null })
+      return { text: t('scan.added_more', { name: match.name, qty: merged }) }
+    }
+    const created = await createScanned(product, code)
+    return { text: t('scan.added', { name: created.name }) }
+  }
+
   const isCheckedItem = (i) => !!i.checked
   // Aktive Items nach position, dann id — neue & wiederhergestellte Items bekommen
   // serverseitig MAX(position)+1 und landen so unten. Explizit sortieren, damit auch
@@ -453,6 +514,18 @@ export default function ItemsScreen() {
             </div>
           )}
         </div>
+
+        {/* Barcode-Scan (shopping only) */}
+        {!isNotes && !isTodo && (
+          <button
+            onClick={() => setScanOpen(true)}
+            title={t('scan.title')}
+            aria-label={t('scan.title')}
+            className="px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+          >
+            <ScanLine size={18} />
+          </button>
+        )}
 
         {/* Recipe import (shopping only) */}
         {!isNotes && !isTodo && (
@@ -627,6 +700,20 @@ export default function ItemsScreen() {
           onImport={importRecipe}
           onNoteUpdate={saveListNote}
         />
+      )}
+
+      {scanOpen && (
+        <BarcodeScanner
+          modes={[['add', t('scan.mode_add')], ['check', t('scan.mode_check')]]}
+          mode={scanMode}
+          onModeChange={setScanMode}
+          onCode={onScan}
+          paused={!!namePrompt}
+          onClose={() => setScanOpen(false)}
+        />
+      )}
+      {namePrompt && (
+        <ScanNameDialog code={namePrompt.code} onDone={(v) => { namePrompt.resolve(v); setNamePrompt(null) }} />
       )}
 
       {/* Kategorie-Reihenfolge bearbeiten */}

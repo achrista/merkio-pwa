@@ -33,6 +33,17 @@ export function useListEvents(listId) {
       } catch { /* unlesbares Event */ }
     }
 
+    // Vorrat: Orte der Liste. Wurde ein Ort gelöscht, sind dessen Artikel jetzt
+    // "ohne Ort" (mit neuem updatedAt) → Items neu laden.
+    const onLocations = (e) => {
+      try {
+        const { locations, deletedId } = JSON.parse(e.data)
+        queryClient.setQueryData(['locations', Number(listId)], { locations })
+        if (deletedId) queryClient.invalidateQueries({ queryKey: key })
+      } catch { /* unlesbares Event */ }
+    }
+
+    es.addEventListener('locations_changed', onLocations)
     es.addEventListener('item_created', onUpsert)
     es.addEventListener('item_updated', onUpsert)
     es.addEventListener('item_deleted', onDeleted)
