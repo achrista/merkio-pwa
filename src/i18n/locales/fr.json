@@ -407,13 +407,14 @@
     "new_location": "Nouvel emplacement …",
     "location_placeholder": "p. ex. Tiroir 1",
     "manage_locations": "Gérer les emplacements",
-    "locations_hint": "Faites glisser pour changer l’ordre.",
+    "locations_hint": "Faites glisser la poignée à gauche pour changer l’ordre.",
     "no_locations": "Aucun emplacement pour l’instant.",
     "rename": "Renommer",
     "location_exists": "Cet emplacement existe déjà.",
     "location_failed": "L’emplacement n’a pas pu être enregistré.",
     "delete_location_title": "Supprimer l’emplacement « {{name}} » ?",
-    "delete_location_message": "{{count}} articles n’auront plus d’emplacement."
+    "delete_location_message": "{{count}} articles n’auront plus d’emplacement.",
+    "drag_handle": "Glisser pour déplacer"
   },
   "scan": {
     "title": "Scanner un code-barres",

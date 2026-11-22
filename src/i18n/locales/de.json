@@ -407,13 +407,14 @@
     "new_location": "Neuer Ort …",
     "location_placeholder": "z. B. Schublade 1",
     "manage_locations": "Orte verwalten",
-    "locations_hint": "Reihenfolge durch Ziehen ändern.",
+    "locations_hint": "Am Griff links ziehen, um die Reihenfolge zu ändern.",
     "no_locations": "Noch keine Orte angelegt.",
     "rename": "Umbenennen",
     "location_exists": "Diesen Ort gibt es schon.",
     "location_failed": "Der Ort konnte nicht gespeichert werden.",
     "delete_location_title": "Ort „{{name}}“ löschen?",
-    "delete_location_message": "{{count}} Artikel sind danach ohne Ort."
+    "delete_location_message": "{{count}} Artikel sind danach ohne Ort.",
+    "drag_handle": "Zum Verschieben ziehen"
   },
   "scan": {
     "title": "Barcode scannen",

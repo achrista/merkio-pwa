@@ -407,13 +407,14 @@
     "new_location": "New location …",
     "location_placeholder": "e.g. Drawer 1",
     "manage_locations": "Manage locations",
-    "locations_hint": "Drag to change the order.",
+    "locations_hint": "Drag the handle on the left to change the order.",
     "no_locations": "No locations yet.",
     "rename": "Rename",
     "location_exists": "This location already exists.",
     "location_failed": "The location could not be saved.",
     "delete_location_title": "Delete location “{{name}}”?",
-    "delete_location_message": "{{count}} items will have no location afterwards."
+    "delete_location_message": "{{count}} items will have no location afterwards.",
+    "drag_handle": "Drag to move"
   },
   "scan": {
     "title": "Scan barcode",

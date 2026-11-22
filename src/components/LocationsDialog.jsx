@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { X, GripVertical, Pencil, Trash2, Check } from 'lucide-react'
@@ -18,6 +18,9 @@ export default function LocationsDialog({ listId, locations, items, onClose }) {
   const [editName, setEditName] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [error, setError] = useState('')
+  const drag = useRef(null) // { pointerId, startY, index, rowH, startIds }
+  const orderRef = useRef(order)
+  orderRef.current = order
 
   // Änderungen anderer Geräte (SSE) übernehmen, solange nicht gerade gezogen wird
   useEffect(() => { if (dragIndex === null) setOrder(locations) }, [locations, dragIndex])
@@ -56,25 +59,52 @@ export default function LocationsDialog({ listId, locations, items, onClose }) {
     } catch (err) { setError(failMsg(err)) }
   }
 
-  function onDragOver(e, i) {
+  // Ziehen per Pointer-Ereignissen am Griff: funktioniert mit Maus UND Finger.
+  // (HTML5-Drag-and-Drop gibt es auf Touchscreens nicht.)
+  function onGripDown(e, i) {
+    if (editId !== null) return
     e.preventDefault()
-    if (dragIndex === null || dragIndex === i) return
-    setOrder((prev) => {
-      const next = [...prev]
-      const [moved] = next.splice(dragIndex, 1)
-      next.splice(i, 0, moved)
-      return next
-    })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const row = e.currentTarget.closest('[data-loc-row]')
+    drag.current = { pointerId: e.pointerId, startY: e.clientY, index: i, rowH: row?.offsetHeight || 44, startIds: order.map((l) => l.id) }
     setDragIndex(i)
   }
 
-  async function onDragEnd() {
+  function onGripMove(e) {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    // ab einer halben Zeile den Platz tauschen
+    const steps = Math.round((e.clientY - d.startY) / d.rowH)
+    if (steps === 0) return
+    const from = d.index
+    const to = Math.max(0, Math.min(orderRef.current.length - 1, from + steps))
+    if (to === from) return
+    const next = [...orderRef.current]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    orderRef.current = next
+    setOrder(next)
+    d.startY += (to - from) * d.rowH
+    d.index = to
+    setDragIndex(to)
+  }
+
+  async function onGripUp(e) {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    drag.current = null
+    const ids = orderRef.current.map((l) => l.id)
+    // Sofort in den Cache, sonst springt die Liste bis zur Server-Antwort zurück
+    setCache(orderRef.current)
     setDragIndex(null)
-    if (order.map((l) => l.id).join() === locations.map((l) => l.id).join()) return
+    if (ids.join() === d.startIds.join()) return
     try {
-      const r = await api.put(`/lists/${listId}/locations/order`, { ids: order.map((l) => l.id) })
+      const r = await api.put(`/lists/${listId}/locations/order`, { ids })
       setCache(r.data.locations)
-    } catch (err) { setError(failMsg(err)) }
+    } catch (err) {
+      setError(failMsg(err))
+      queryClient.invalidateQueries({ queryKey: ['locations', listId] })
+    }
   }
 
   const countFor = (id) => items.filter((i) => i.locationId === id).length
@@ -107,13 +137,21 @@ export default function LocationsDialog({ listId, locations, items, onClose }) {
           {order.map((loc, i) => (
             <div
               key={loc.id}
-              draggable={editId === null}
-              onDragStart={() => setDragIndex(i)}
-              onDragOver={(e) => onDragOver(e, i)}
-              onDragEnd={onDragEnd}
-              className={`flex items-center gap-2 px-2 py-2 rounded-lg border ${dragIndex === i ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-gray-50'}`}
+              data-loc-row
+              className={`flex items-center gap-2 px-2 py-2 rounded-lg border select-none ${dragIndex === i ? 'border-blue-300 bg-blue-50' : 'border-transparent hover:bg-gray-50'}`}
             >
-              <GripVertical size={18} className="text-gray-400 shrink-0 cursor-move" />
+              <span
+                role="button"
+                aria-label={t('inventory.drag_handle')}
+                onPointerDown={(e) => onGripDown(e, i)}
+                onPointerMove={onGripMove}
+                onPointerUp={onGripUp}
+                onPointerCancel={onGripUp}
+                className="p-1.5 -m-1 shrink-0 cursor-grab active:cursor-grabbing text-gray-400"
+                style={{ touchAction: 'none' }}
+              >
+                <GripVertical size={18} />
+              </span>
               {editId === loc.id ? (
                 <>
                   <input
