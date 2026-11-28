@@ -689,6 +689,14 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
           label={t('settings.about_licenses')}
           onClick={() => window.open('https://merkio.de/lizenzen.html', '_blank', 'noopener')}
         />
+        <Row
+          label={t('settings.about_terms')}
+          onClick={() => window.open('https://merkio.de/nutzungsbedingungen.html', '_blank', 'noopener')}
+        />
+        <Row
+          label={t('settings.about_privacy')}
+          onClick={() => window.open('https://merkio.de/datenschutz.html', '_blank', 'noopener')}
+        />
         <Row label={t('settings.about_build')} value={__BUILD__} />
       </Section>
 

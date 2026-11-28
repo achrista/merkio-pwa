@@ -338,6 +338,8 @@
     "about": "About merkio",
     "about_updates": "News & updates",
     "about_licenses": "Open-source licenses",
+    "about_terms": "Terms of use",
+    "about_privacy": "Privacy policy",
     "delete_account": "Delete account",
     "delete_account_confirm": "This action cannot be undone.",
     "leave_title": "Leave group?",
