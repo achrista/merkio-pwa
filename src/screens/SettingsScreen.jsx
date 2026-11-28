@@ -66,8 +66,8 @@ function GroupSettingsRow({ group, meId, navigate, onDeleteList, onGroupsChanged
       setEmail('')
       setInviteMsg(t('drawer.invite_sent'))
       setTimeout(() => setInviteMsg(''), 2500)
-    } catch {
-      setInviteMsg(t('drawer.invite_failed'))
+    } catch (err) {
+      setInviteMsg(t(err?.response?.status === 400 ? 'drawer.invite_invalid_email' : 'drawer.invite_failed'))
     }
   }
 

@@ -109,6 +109,7 @@
     "email_address": "Adresse e-mail",
     "invite_sent": "Invitation envoyée",
     "invite_failed": "Erreur lors de l'envoi",
+    "invite_invalid_email": "Adresse e-mail invalide – veuillez vérifier",
     "new_list_title": "Nouvelle liste dans « {{name}} »"
   },
   "items": {
