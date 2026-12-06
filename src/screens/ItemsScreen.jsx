@@ -2,13 +2,14 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine, ArrowDownAZ } from 'lucide-react'
 import api from '../api/client'
 import NoteEditor from '../components/NoteEditor'
 import ItemRow, { CATEGORY_ICONS } from '../components/ItemRow'
 import ItemDetailModal from '../components/ItemDetailModal'
 import RecipeDialog from '../components/RecipeDialog'
 import CategoryOrderDialog from '../components/CategoryOrderDialog'
+import { compareByName } from '../utils/inventory'
 import BarcodeScanner from '../components/BarcodeScanner'
 import { ScanNameDialog } from '../components/ScanDialogs'
 import { lookupBarcode, saveBarcodeName } from '../utils/barcode'
@@ -25,6 +26,12 @@ import Snackbar from '../components/Snackbar'
 const BLUE = '#0050AA'
 const YELLOW = '#FFF000'
 
+const AZ_KEY = 'merkio_az_'
+
+function readAz(listId) {
+  try { return localStorage.getItem(AZ_KEY + listId) === '1' } catch { return false }
+}
+
 export default function ItemsScreen() {
   const { t, i18n } = useTranslation()
   const { groupId, listId } = useParams()
@@ -40,6 +47,14 @@ export default function ItemsScreen() {
   const [groupByStore, setGroupByStore] = useState(false)
   const [groupByPriority, setGroupByPriority] = useState(false)
   const [groupByCategory, setGroupByCategory] = useState(false)
+  // Ansicht „A–Z“ je Liste, nur in diesem Browser gemerkt; die gespeicherte Reihenfolge bleibt unberührt.
+  const [azByList, setAzByList] = useState({})
+  const sortAz = azByList[listId] ?? readAz(listId)
+  function toggleAz() {
+    const on = !sortAz
+    setAzByList((m) => ({ ...m, [listId]: on }))
+    try { localStorage.setItem(AZ_KEY + listId, on ? '1' : '0') } catch { /* egal */ }
+  }
   const [showCatOrder, setShowCatOrder] = useState(false)
   const [noteExpanded, setNoteExpanded] = useState(false)
   const [noteText, setNoteText] = useState('')
@@ -469,7 +484,7 @@ export default function ItemsScreen() {
   // per SSE (ohne Refetch) hereinkommende Updates sofort korrekt einsortiert werden.
   const activeItems = items
     .filter((i) => !isCheckedItem(i))
-    .sort((a, b) => (a.position - b.position) || (a.id - b.id))
+    .sort(sortAz ? compareByName : (a, b) => (a.position - b.position) || (a.id - b.id))
   // Abgehakte Items: zuletzt Abgehaktes oben (checkedAt absteigend); fehlender
   // Zeitstempel sortiert nach unten. Array.sort ist stabil → bei gleichem checkedAt
   // bleibt die Server-Reihenfolge (position, id) erhalten.
@@ -704,6 +719,7 @@ export default function ItemsScreen() {
           {canGroupByStore && toggleBtn(groupByStore, () => { setGroupByStore((v) => !v); setGroupByCategory(false) }, Store, t('items.group_by_store'))}
           {canGroupByCategory && toggleBtn(groupByCategory, () => { setGroupByCategory((v) => !v); setGroupByStore(false); setGroupByPriority(false) }, LayoutList, t('items.group_by_category'))}
           {isTodo && toggleBtn(groupByPriority, () => { setGroupByPriority((v) => !v); setGroupByCategory(false) }, Flag, t('items.group_by_priority'))}
+          {toggleBtn(sortAz, toggleAz, ArrowDownAZ, t('items.sort_az'))}
           {groupByCategory && (
             <button
               onClick={() => setShowCatOrder(true)}
