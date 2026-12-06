@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,12 +15,18 @@ import { lookupBarcode, saveBarcodeName } from '../utils/barcode'
 import { useListEvents } from '../utils/useListEvents'
 import { parseItemInput, isSimilarName, mergeQuantity } from '../utils/itemInput'
 import { resolveCategoryOrder, mergeCategoryOrder, SHOPPING_CATEGORIES, TODO_CATEGORIES } from '../utils/categories'
+import { parseTaskInput } from '../utils/dateParse'
+import { parseSpokenItems } from '../utils/speech'
+import { formatDue, recurrenceLabel } from '../utils/todoFormat'
+import MicButton from '../components/MicButton'
+import HistoryChips, { historySuggestionsEnabled } from '../components/HistoryChips'
+import Snackbar from '../components/Snackbar'
 
 const BLUE = '#0050AA'
 const YELLOW = '#FFF000'
 
 export default function ItemsScreen() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { groupId, listId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -41,6 +47,10 @@ export default function ItemsScreen() {
   const [scanOpen, setScanOpen] = useState(false)
   const [scanMode, setScanMode] = useState('add')
   const [namePrompt, setNamePrompt] = useState(null) // { code, resolve }
+  const [snack, setSnack] = useState(null) // { text, action? }
+  const [inputFocused, setInputFocused] = useState(false)
+  const [parseDismissed, setParseDismissed] = useState(false) // ✕ am erkannten Termin
+  const closeSnack = useCallback(() => setSnack(null), [])
 
   // List meta (type + name) — not included in the items response
   const { data: listMeta } = useQuery({
@@ -97,8 +107,18 @@ export default function ItemsScreen() {
   })
   const listNote = notesData?.list ?? null
 
+  // Vorschläge aus dem Verlauf der Gruppe (nur Einkaufslisten)
+  const isShopping = listType === 'shopping'
+  const { data: historyData } = useQuery({
+    queryKey: ['history', Number(listId)],
+    queryFn: () => api.get(`/lists/${listId}/suggestions/history`).then((r) => r.data),
+    enabled: !!listId && isShopping && historySuggestionsEnabled(),
+    staleTime: 60_000,
+  })
+
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['items', Number(listId)] })
+    queryClient.invalidateQueries({ queryKey: ['due'] })
   }, [queryClient, listId])
 
   // Einziger Weg, ein Item zu ändern. Schickt `baseUpdatedAt` mit – den Server-Stand,
@@ -114,14 +134,14 @@ export default function ItemsScreen() {
     const fresh = (cached?.items ?? []).find((i) => i.id === item.id)
     const baseUpdatedAt = fresh?.updatedAt ?? item.updatedAt
     try {
-      await api.patch(`/items/${item.id}`, { ...patch, baseUpdatedAt })
+      const res = await api.patch(`/items/${item.id}`, { ...patch, baseUpdatedAt })
       invalidate()
-      return true
+      return res.data // { item, previousDueDate? }
     } catch (err) {
       if (err.response?.status === 409) {
         // Server ist neuer – unsere Änderung ist überholt und fällt weg.
         invalidate()
-        return false
+        return null
       }
       throw err
     }
@@ -138,25 +158,36 @@ export default function ItemsScreen() {
     let active = true
     const timer = setTimeout(async () => {
       try {
-        const res = await api.get('/suggestions', { params: { q } })
+        const res = await api.get('/suggestions', { params: { q, listId } })
         if (active) { setSuggestions(res.data.suggestions ?? []); setShowSug(true) }
       } catch { if (active) setSuggestions([]) }
     }, 300)
     return () => { active = false; clearTimeout(timer) }
-  }, [newItemName, isNotes, isTodo])
+  }, [newItemName, isNotes, isTodo, listId])
 
-  async function createItem(itemName, quantity, unit) {
+  // To-do: Termin, Uhrzeit, Wiederholung im Text erkennen ("Müll raus jeden Di 19 Uhr")
+  const lang = (i18n.language || 'de').slice(0, 2)
+  const parsedTask = useMemo(
+    () => (isTodo && !parseDismissed ? parseTaskInput(newItemName, { lang }) : null),
+    [isTodo, parseDismissed, newItemName, lang],
+  )
+  useEffect(() => { if (!newItemName) setParseDismissed(false) }, [newItemName])
+
+  async function createItem(itemName, quantity, unit, extra = {}) {
     setNewItemName('')
     setShowSug(false)
     try {
-      const body = { name: itemName }
+      const body = { name: itemName, ...extra }
       if (quantity) body.quantity = quantity
       if (unit) body.unit = unit
-      await api.post(`/lists/${listId}/items`, body)
+      const res = await api.post(`/lists/${listId}/items`, body)
       invalidate()
+      queryClient.invalidateQueries({ queryKey: ['history', Number(listId)] })
+      return res.data.item
     } catch (err) {
       console.error('addItem failed', err)
       setNewItemName([itemName, quantity, unit].filter(Boolean).join(' '))
+      return null
     }
   }
 
@@ -167,8 +198,14 @@ export default function ItemsScreen() {
     if (isNotes || isTodo) {
       setNewItemName('')
       setShowSug(false)
+      let body = isNotes ? { name: trimmed, content: '' } : { name: trimmed }
+      if (isTodo && parsedTask?.found) {
+        body = { name: parsedTask.name, dueDate: parsedTask.dueDate }
+        if (parsedTask.dueTime) body.dueTime = parsedTask.dueTime
+        if (parsedTask.recurrence) body.recurrence = parsedTask.recurrence
+      }
       try {
-        await api.post(`/lists/${listId}/items`, isNotes ? { name: trimmed, content: '' } : { name: trimmed })
+        await api.post(`/lists/${listId}/items`, body)
         invalidate()
       } catch (err) {
         console.error('addItem failed', err)
@@ -212,8 +249,78 @@ export default function ItemsScreen() {
 
   async function toggleItem(item) {
     try {
-      await patchItem(item, { checked: !item.checked })
+      const res = await patchItem(item, { checked: !item.checked })
+      // Wiederkehrende Aufgabe: ist weitergesprungen statt abgehakt
+      if (res?.previousDueDate !== undefined) {
+        const previous = res.previousDueDate
+        setSnack({
+          text: t('todo.next_time', { date: formatDue(res.item.dueDate, null, t, i18n.language) }),
+          action: { label: t('todo.undo'), run: () => patchItem(res.item, { dueDate: previous }).catch(() => {}) },
+        })
+      }
     } catch (err) { console.error('toggle failed', err) }
+  }
+
+  async function toggleStep(item, step, done) {
+    // Sofort anzeigen, dann atomar auf dem Server (kein Konflikt mit anderen Schritten)
+    queryClient.setQueryData(['items', Number(listId)], (old) => old && ({
+      ...old,
+      items: old.items.map((i) => (i.id === item.id
+        ? { ...i, steps: (i.steps ?? []).map((st) => (st.id === step.id ? { ...st, done } : st)) }
+        : i)),
+    }))
+    try {
+      await api.post(`/items/${item.id}/steps/${step.id}`, { done })
+    } catch (err) { console.error('step toggle failed', err) }
+    invalidate()
+  }
+
+  // Gesprochen: Einkauf/Vorrat in mehrere Einträge zerlegen, To-do als Text ins Feld
+  async function addSpoken(text) {
+    if (isTodo || isNotes) {
+      setNewItemName(text)
+      inputRef.current?.focus()
+      return
+    }
+    setNewItemName('')
+    const parsed = await parseSpokenItems(text)
+    const done = [] // für Rückgängig: { created } | { merged, before }
+    for (const entry of parsed) {
+      const open = freshItems().filter((i) => !i.checked)
+      const dup = open.find((i) => isSimilarName(i.name, entry.name))
+      try {
+        if (dup) {
+          const before = { quantity: dup.quantity ?? null, unit: dup.unit ?? null }
+          const merged = mergeQuantity([dup.quantity, dup.unit].filter(Boolean).join(' '), [entry.quantity, entry.unit].filter(Boolean).join(' '))
+          const res = await patchItem(dup, { quantity: merged, unit: null })
+          if (res) done.push({ merged: res.item, before })
+        } else {
+          const body = { name: entry.name }
+          if (entry.quantity) body.quantity = entry.quantity
+          if (entry.unit) body.unit = entry.unit
+          const r = await api.post(`/lists/${listId}/items`, body)
+          done.push({ created: r.data.item })
+        }
+      } catch (err) { console.error('spoken item failed', err) }
+    }
+    invalidate()
+    queryClient.invalidateQueries({ queryKey: ['history', Number(listId)] })
+    if (!done.length) return
+    setSnack({
+      text: done.length === 1 ? t('todo.added_one') : t('todo.added_many', { count: done.length }),
+      action: {
+        label: t('todo.undo'),
+        run: async () => {
+          for (const d of done) {
+            try {
+              if (d.created) await api.delete(`/items/${d.created.id}`)
+              else await patchItem(d.merged, d.before)
+            } catch { /* schon geändert */ }
+          }
+          invalidate()
+        },
+      },
+    })
   }
 
   async function deleteItem(item) {
@@ -343,6 +450,19 @@ export default function ItemsScreen() {
     return { text: t('scan.added', { name: created.name }) }
   }
 
+  // Verlaufs-Chips: was nicht schon offen auf der Liste steht, höchstens 8
+  const historyChips = (isShopping && historySuggestionsEnabled() && (historyData?.known ?? 0) >= 5)
+    ? (historyData?.suggestions ?? [])
+        .filter((s) => !items.some((i) => !i.checked && isSimilarName(i.name, s.name)))
+        .slice(0, 8)
+    : []
+  const showHistory = inputFocused && !newItemName && historyChips.length > 0
+
+  function pickHistory(s) {
+    const extra = s.iconKey ? { iconKey: s.iconKey, category: s.category || undefined } : {}
+    createItem(s.name, s.quantity, s.unit, extra)
+  }
+
   const isCheckedItem = (i) => !!i.checked
   // Aktive Items nach position, dann id — neue & wiederhergestellte Items bekommen
   // serverseitig MAX(position)+1 und landen so unten. Explizit sortieren, damit auch
@@ -419,6 +539,7 @@ export default function ItemsScreen() {
       onToggle={() => toggleItem(item)}
       onDelete={() => deleteItem(item)}
       onClick={() => setOpenItem(item)}
+      onStepToggle={(step, d) => toggleStep(item, step, d)}
       done={done}
     />
   )
@@ -496,10 +617,18 @@ export default function ItemsScreen() {
             value={newItemName}
             onChange={(e) => setNewItemName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addItem()}
-            onFocus={() => suggestions.length && setShowSug(true)}
-            onBlur={() => setTimeout(() => setShowSug(false), 150)}
-            className="w-full border border-gray-200 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-400"
+            onFocus={() => { setInputFocused(true); if (suggestions.length) setShowSug(true) }}
+            onBlur={() => { setInputFocused(false); setTimeout(() => setShowSug(false), 150) }}
+            className="w-full border border-gray-200 rounded-lg pl-4 pr-10 py-2 text-sm focus:outline-none focus:border-blue-400"
           />
+          {!isNotes && (
+            <MicButton
+              hidden={!!newItemName}
+              onPartial={setNewItemName}
+              onFinal={addSpoken}
+              onError={(text) => setSnack({ text })}
+            />
+          )}
           {showSug && suggestions.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 max-h-60 overflow-y-auto">
               {suggestions.map((s) => (
@@ -547,6 +676,27 @@ export default function ItemsScreen() {
           <Plus size={18} />
         </button>
       </div>
+
+      {/* To-do: erkannter Termin als Chip, ✕ = Text wörtlich nehmen */}
+      {isTodo && parsedTask?.found && (
+        <div className="px-4 pb-2 -mt-1 bg-white border-b border-gray-100">
+          <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-800">
+            📅 {formatDue(parsedTask.dueDate, parsedTask.dueTime, t, i18n.language)}
+            {parsedTask.recurrence && <> · ↻ {recurrenceLabel(parsedTask.recurrence, t, i18n.language)}</>}
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setParseDismissed(true)}
+              title={t('todo.not_recognized')}
+              aria-label={t('todo.not_recognized')}
+              className="ml-0.5 text-blue-400 hover:text-blue-700"
+            >
+              ✕
+            </button>
+          </span>
+        </div>
+      )}
+
+      {showHistory && <HistoryChips suggestions={historyChips} onPick={pickHistory} />}
 
       {/* Grouping toolbar */}
       {(canGroupByStore || canGroupByCategory || isTodo) && (
@@ -724,6 +874,8 @@ export default function ItemsScreen() {
           onSave={saveCategoryOrder}
         />
       )}
+
+      <Snackbar message={snack} onClose={closeSnack} />
 
       {/* Duplikat-Hinweis */}
       {dupPrompt && (

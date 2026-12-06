@@ -1,5 +1,7 @@
-import { Trash2, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Trash2, Plus, Repeat, Bell } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { formatDue, dueTone, stepsCount } from '../utils/todoFormat'
 
 const BLUE = '#0050AA'
 
@@ -39,17 +41,17 @@ function priorityBadge(priority) {
   )
 }
 
-function dueColor(due) {
-  if (!due) return 'text-gray-500'
-  const diff = (new Date(due) - new Date()) / 86400000
-  if (diff < 0) return 'text-red-600 font-medium'
-  if (diff < 1) return 'text-orange-500 font-medium'
-  if (diff < 3) return 'text-yellow-600'
-  return 'text-gray-500'
+// Fälligkeit färbt den Namen: überfällig rot, heute orange (mit Uhrzeit minutengenau)
+function dueColor(item) {
+  const tone = dueTone(item.dueDate, item.dueTime)
+  if (tone === 'overdue') return 'text-red-600 font-medium'
+  if (tone === 'today') return 'text-orange-500 font-medium'
+  return 'text-gray-800'
 }
 
-export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, done }) {
-  const { t } = useTranslation()
+export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, onStepToggle, subtitle, done }) {
+  const { t, i18n } = useTranslation()
+  const [stepsOpen, setStepsOpen] = useState(false)
   const isTodo = listType === 'todo'
   const checked = !!item.checked
   const categoryColor = CATEGORY_COLORS[item.iconKey] ?? '#cbd5e1'
@@ -63,21 +65,24 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
     .filter(Boolean)
     .map(memberDisplayName)
 
-  const dueStr = item.dueDate
-    ? new Date(item.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    : null
+  const dueStr = item.dueDate ? formatDue(item.dueDate, item.dueTime, t, i18n.language) : null
   const qty = [item.quantity, item.unit].filter(Boolean).join(' ')
+  const steps = Array.isArray(item.steps) ? item.steps : []
+  const count = stepsCount(steps)
+  const allStepsDone = steps.length > 0 && steps.every((s) => s.done)
 
   const meta = []
-  if (isTodo) {
-    if (dueStr) meta.push(dueStr)
+  if (subtitle) {
+    meta.push(subtitle)
+  } else if (isTodo) {
     if (assignedNames.length) meta.push(assignedNames.join(', '))
   } else if (storeName) {
     meta.push(`🏪 ${storeName}`)
   }
 
   return (
-    <div className={`bg-white rounded-xl shadow-sm flex items-center px-3 py-2 gap-2.5 transition-opacity ${done ? 'opacity-50' : ''}`}>
+    <div className={`bg-white rounded-xl shadow-sm transition-opacity ${done ? 'opacity-50' : ''}`}>
+    <div className="flex items-center px-3 py-2 gap-2.5">
       {/* Category dot */}
       <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: categoryColor }} />
 
@@ -86,15 +91,38 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
 
       {/* Name + meta (click to edit) */}
       <button onClick={onClick} className="flex-1 min-w-0 text-left">
-        <div className={`text-sm truncate ${done ? 'line-through text-gray-400' : (isTodo && dueStr ? dueColor(item.dueDate) : 'text-gray-800')}`}>
+        <div className={`text-sm truncate ${done ? 'line-through text-gray-400' : (isTodo && dueStr ? dueColor(item) : 'text-gray-800')}`}>
           {emoji && <span className="mr-1">{emoji}</span>}
           {item.name}
           {!isTodo && qty && <span className="text-gray-400 ml-1.5 text-xs">{qty}</span>}
         </div>
-        {meta.length > 0 && (
-          <div className="text-xs text-gray-400 mt-0.5 truncate">{meta.join(' · ')}</div>
+        {(meta.length > 0 || (isTodo && dueStr)) && (
+          <div className="text-xs text-gray-400 mt-0.5 truncate flex items-center gap-1">
+            {isTodo && dueStr && (
+              <span className="inline-flex items-center gap-1 shrink-0">
+                {dueStr}
+                {item.recurrence && <Repeat size={11} aria-hidden />}
+                {/* Glocke nur, wenn die Erinnerung nicht einfach "zur Uhrzeit" ist */}
+                {item.dueTime && item.remindOffset > 0 && <Bell size={11} aria-hidden />}
+              </span>
+            )}
+            {isTodo && dueStr && meta.length > 0 && <span>·</span>}
+            {meta.length > 0 && <span className="truncate">{meta.join(' · ')}</span>}
+          </div>
         )}
       </button>
+
+      {/* Schritte: Zähler klappt sie unter der Aufgabe auf */}
+      {isTodo && count && !done && (
+        <button
+          onClick={() => setStepsOpen((v) => !v)}
+          className={`text-xs px-2 py-0.5 rounded-full border shrink-0 ${allStepsDone ? 'text-green-700 border-green-300' : 'text-gray-500'}`}
+          style={allStepsDone ? undefined : { borderColor: 'var(--pill-border)' }}
+          aria-expanded={stepsOpen}
+        >
+          {allStepsDone ? '✓ ' : ''}{count}
+        </button>
+      )}
 
       {/* Trailing control: active → check off; done → restore (+) */}
       {done ? (
@@ -127,6 +155,24 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
           <Trash2 size={16} />
         </button>
       )}
+    </div>
+    {stepsOpen && count && !done && (
+      <div className="pl-9 pr-3 pb-2 space-y-1">
+        {steps.map((step) => (
+          <button
+            key={step.id}
+            onClick={() => onStepToggle?.(step, !step.done)}
+            className="flex items-center gap-2 w-full text-left text-sm py-0.5"
+          >
+            <span
+              className="w-4 h-4 rounded-full border-2 shrink-0"
+              style={step.done ? { backgroundColor: BLUE, borderColor: BLUE } : { borderColor: 'var(--pill-border)' }}
+            />
+            <span className={step.done ? 'line-through text-gray-400' : 'text-gray-700'}>{step.text}</span>
+          </button>
+        ))}
+      </div>
+    )}
     </div>
   )
 }

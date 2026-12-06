@@ -3,12 +3,44 @@ import { useTranslation } from 'react-i18next'
 import { X, Trash2 } from 'lucide-react'
 import { CATEGORY_ICONS, memberDisplayName, parseAssignedIds } from './ItemRow'
 import { splitQuantityAndUnit } from '../utils/itemInput'
+import { parseRule } from '../utils/recurrence'
+import StepsEditor from './StepsEditor'
+
+const WD = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
+const REMIND_PRESETS = [0, 10, 60, 1440]
+
+// Gespeicherte Regel -> Zustand der Auswahl
+function repeatState(rule) {
+  const r = parseRule(rule)
+  if (!r) return { mode: 'none', days: [], n: 2, unit: 'WEEKLY' }
+  if (r.interval > 1) return { mode: 'every', days: [], n: r.interval, unit: r.freq === 'YEARLY' ? 'MONTHLY' : r.freq }
+  if (r.freq === 'WEEKLY' && r.byDay?.join(',') === 'MO,TU,WE,TH,FR') return { mode: 'weekdays', days: [], n: 2, unit: 'WEEKLY' }
+  return { mode: r.freq.toLowerCase(), days: r.byDay ?? [], n: 2, unit: 'WEEKLY' }
+}
+
+// Zustand der Auswahl -> Regel ('' = keine). Monatlich bleibt eine gespeicherte Regel mit
+// festem Tag erhalten; sonst trägt der Server den Tag der Fälligkeit ein.
+function buildRule(st, original) {
+  switch (st.mode) {
+    case 'daily': return 'FREQ=DAILY'
+    case 'weekdays': return 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
+    case 'weekly': return st.days.length ? `FREQ=WEEKLY;BYDAY=${WD.filter((d) => st.days.includes(d)).join(',')}` : 'FREQ=WEEKLY'
+    case 'monthly': return parseRule(original)?.freq === 'MONTHLY' && parseRule(original).interval === 1 ? original : 'FREQ=MONTHLY'
+    case 'yearly': return 'FREQ=YEARLY'
+    case 'every': return st.n > 1 ? `FREQ=${st.unit};INTERVAL=${st.n}` : `FREQ=${st.unit}`
+    default: return ''
+  }
+}
+
+function weekdayShort(code, lang) {
+  return new Date(2024, 0, 1 + WD.indexOf(code)).toLocaleDateString(lang, { weekday: 'short' })
+}
 
 const BLUE = '#0050AA'
 const ICON_KEYS = Object.keys(CATEGORY_ICONS)
 
 export default function ItemDetailModal({ item, stores, members, listType, onClose, onSave, onDelete }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [name, setName] = useState(item.name ?? '')
   const [quantity, setQuantity] = useState([item.quantity, item.unit].filter(Boolean).join(' '))
   const [priority, setPriority] = useState(item.priority ?? 'B')
@@ -18,6 +50,11 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
   const [memberQuery, setMemberQuery] = useState('')
   const [iconKey, setIconKey] = useState(item.iconKey ?? '')
   const [content, setContent] = useState(item.content ?? '')
+  const [dueTime, setDueTime] = useState(item.dueTime ?? '')
+  // Erinnerung: Minuten vorher, null = keine. Neue Uhrzeit ohne Wahl -> "zur Uhrzeit"
+  const [remindOffset, setRemindOffset] = useState(item.dueTime ? (item.remindOffset ?? null) : 0)
+  const [repeat, setRepeat] = useState(() => repeatState(item.recurrence))
+  const [steps, setSteps] = useState(Array.isArray(item.steps) ? item.steps : [])
 
   const isTodo = listType === 'todo'
   const activeStores = (stores ?? []).filter((s) => s.active)
@@ -43,6 +80,14 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
       patch.priority = priority
       patch.dueDate = dueDate || null
       patch.assignedTo = assignedIds.length ? assignedIds.join(',') : null
+      const time = dueDate ? dueTime : ''
+      if (time !== (item.dueTime ?? '')) patch.dueTime = time
+      // Bei neu gesetzter Uhrzeit immer mitschicken - sonst würde der Server "keine" zu "zur Uhrzeit" machen
+      if (time && (!item.dueTime || remindOffset !== (item.remindOffset ?? null))) patch.remindOffset = remindOffset
+      const rule = buildRule(repeat, item.recurrence)
+      if (rule !== (item.recurrence ?? '')) patch.recurrence = rule
+      const cleanSteps = steps.filter((st) => st.text.trim()).map((st) => ({ ...st, text: st.text.trim() }))
+      if (JSON.stringify(cleanSteps) !== JSON.stringify(item.steps ?? [])) patch.steps = cleanSteps
     } else {
       const qty = splitQuantityAndUnit(quantity)
       patch.quantity = qty.quantity
@@ -148,10 +193,96 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
                     className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500"
                   />
                   {dueDate && (
-                    <button onClick={() => setDueDate('')} className="text-red-500 px-2 py-1 text-sm">✕</button>
+                    <input
+                      type="time"
+                      value={dueTime}
+                      onChange={(e) => setDueTime(e.target.value)}
+                      aria-label={t('todo.time_label')}
+                      className="w-28 border border-gray-300 rounded-lg px-2 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                  )}
+                  {dueDate && (
+                    <button onClick={() => { setDueDate(''); setDueTime('') }} className="text-red-500 px-2 py-1 text-sm">✕</button>
                   )}
                 </div>
               </div>
+
+              {/* Erinnerung: nur mit Uhrzeit */}
+              {dueDate && dueTime && (
+                <div>
+                  <div className="text-xs text-gray-500 mb-1">{t('todo.reminder_label')}</div>
+                  <select
+                    value={remindOffset === null ? 'none' : String(remindOffset)}
+                    onChange={(e) => setRemindOffset(e.target.value === 'none' ? null : Number(e.target.value))}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+                  >
+                    {[...REMIND_PRESETS, ...(remindOffset !== null && !REMIND_PRESETS.includes(remindOffset) ? [remindOffset] : [])].map((m) => (
+                      <option key={m} value={String(m)}>
+                        {m === 0 ? t('todo.reminder_at_time') : m === 10 ? t('todo.reminder_10m') : m === 60 ? t('todo.reminder_1h') : m === 1440 ? t('todo.reminder_1d') : t('todo.reminder_custom', { n: m })}
+                      </option>
+                    ))}
+                    <option value="none">{t('todo.reminder_none')}</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Wiederholung */}
+              <div>
+                <div className="text-xs text-gray-500 mb-1">{t('todo.repeat_label')}</div>
+                <select
+                  value={repeat.mode}
+                  onChange={(e) => setRepeat({ ...repeat, mode: e.target.value })}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="none">{t('todo.repeat_none')}</option>
+                  <option value="daily">{t('todo.repeat_daily')}</option>
+                  <option value="weekdays">{t('todo.repeat_weekdays')}</option>
+                  <option value="weekly">{t('todo.repeat_weekly')}</option>
+                  <option value="monthly">{t('todo.repeat_monthly')}</option>
+                  <option value="yearly">{t('todo.repeat_yearly')}</option>
+                  <option value="every">{t('todo.repeat_every')}</option>
+                </select>
+                {repeat.mode === 'weekly' && (
+                  <div className="flex gap-1 mt-2">
+                    {WD.map((d) => {
+                      const on = repeat.days.includes(d)
+                      return (
+                        <button
+                          key={d}
+                          onClick={() => setRepeat({ ...repeat, days: on ? repeat.days.filter((x) => x !== d) : [...repeat.days, d] })}
+                          className="flex-1 py-1 rounded-lg text-xs border transition-colors"
+                          style={on ? { backgroundColor: BLUE, color: '#fff', borderColor: BLUE } : { color: 'var(--pill-fg)', borderColor: 'var(--pill-border)' }}
+                        >
+                          {weekdayShort(d, i18n.language)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {repeat.mode === 'every' && (
+                  <div className="flex gap-2 mt-2">
+                    <input
+                      type="number"
+                      min={2}
+                      max={365}
+                      value={repeat.n}
+                      onChange={(e) => setRepeat({ ...repeat, n: Math.max(1, Math.min(365, Number(e.target.value) || 1)) })}
+                      className="w-20 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
+                    />
+                    <select
+                      value={repeat.unit}
+                      onChange={(e) => setRepeat({ ...repeat, unit: e.target.value })}
+                      className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="DAILY">{t('todo.repeat_every_days')}</option>
+                      <option value="WEEKLY">{t('todo.repeat_every_weeks')}</option>
+                      <option value="MONTHLY">{t('todo.repeat_every_months')}</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <StepsEditor steps={steps} onChange={setSteps} />
 
               {/* Assignees */}
               {(members?.length ?? 0) > 0 && (

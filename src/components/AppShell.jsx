@@ -11,6 +11,7 @@ import ListsScreen from '../screens/ListsScreen'
 import ListScreen from '../screens/ListScreen'
 import SettingsScreen from '../screens/SettingsScreen'
 import StoresScreen from '../screens/StoresScreen'
+import TodayScreen from '../screens/TodayScreen'
 
 export default function AppShell({ onLogout }) {
   const { t } = useTranslation()
@@ -89,6 +90,7 @@ export default function AppShell({ onLogout }) {
             <Route path="/groups/:groupId/lists/:listId/items" element={<ListScreen />} />
             <Route path="/settings" element={<SettingsScreen onLogout={onLogout} onGroupsChanged={() => queryClient.invalidateQueries({ queryKey: ['groups'] })} />} />
             <Route path="/groups/:groupId/stores" element={<StoresScreen />} />
+            <Route path="/today" element={<TodayScreen />} />
           </Routes>
         </div>
       </div>

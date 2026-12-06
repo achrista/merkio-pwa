@@ -10,6 +10,9 @@ import LocationsDialog from '../components/LocationsDialog'
 import ToShoppingDialog from '../components/ToShoppingDialog'
 import ConfirmDialog from '../components/ConfirmDialog'
 import BarcodeScanner from '../components/BarcodeScanner'
+import MicButton from '../components/MicButton'
+import Snackbar from '../components/Snackbar'
+import { parseSpokenItems } from '../utils/speech'
 import { ScanNameDialog, ScanDetailsDialog } from '../components/ScanDialogs'
 import { lookupBarcode, saveBarcodeName } from '../utils/barcode'
 import { useListEvents } from '../utils/useListEvents'
@@ -51,6 +54,8 @@ export default function InventoryScreen({ listName }) {
   const [toShopping, setToShopping] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [dupPrompt, setDupPrompt] = useState(null) // { existing, name, quantity, unit }
+  const [snack, setSnack] = useState(null)
+  const closeSnack = useCallback(() => setSnack(null), [])
   const [showLocations, setShowLocations] = useState(false)
   const [notice, setNotice] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
@@ -173,6 +178,45 @@ export default function InventoryScreen({ listName }) {
       return
     }
     createItem(name, quantity, unit)
+  }
+
+  // Gesprochen: in mehrere Artikel zerlegen; vorhandene im Bestand erhöhen, neue anlegen.
+  async function addSpoken(text) {
+    setNewItemName('')
+    const parsed = await parseSpokenItems(text)
+    const done = [] // für Rückgängig: { created } | { adjusted, delta }
+    for (const entry of parsed) {
+      const existing = freshItems().find((i) => isSimilarName(i.name, entry.name))
+      const delta = entry.quantity ? parseAmount(entry.quantity) : 1
+      try {
+        if (existing && delta > 0 && parseAmount(existing.quantity) !== null) {
+          const res = await adjust(existing, delta)
+          if (res) done.push({ adjusted: res, delta })
+        } else if (!existing) {
+          const body = { name: entry.name, quantity: entry.quantity || '1' }
+          if (entry.unit) body.unit = entry.unit
+          const r = await api.post(`/lists/${listId}/items`, body)
+          done.push({ created: r.data.item })
+        }
+      } catch (err) { console.error('spoken item failed', err) }
+    }
+    invalidate()
+    if (!done.length) return
+    setSnack({
+      text: done.length === 1 ? t('todo.added_one') : t('todo.added_many', { count: done.length }),
+      action: {
+        label: t('todo.undo'),
+        run: async () => {
+          for (const d of done) {
+            try {
+              if (d.created) await api.delete(`/items/${d.created.id}`)
+              else await api.post(`/items/${d.adjusted.id}/adjust`, { delta: -d.delta })
+            } catch { /* schon geändert */ }
+          }
+          invalidate()
+        },
+      },
+    })
   }
 
   // Doppelter Artikel: Bestand um die eingegebene Menge erhöhen (ohne Angabe um 1).
@@ -413,7 +457,13 @@ export default function InventoryScreen({ listName }) {
             onKeyDown={(e) => e.key === 'Enter' && addItem()}
             onFocus={() => suggestions.length && setShowSug(true)}
             onBlur={() => setTimeout(() => setShowSug(false), 150)}
-            className="w-full border border-gray-200 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-blue-400"
+            className="w-full border border-gray-200 rounded-lg pl-4 pr-10 py-2 text-sm focus:outline-none focus:border-blue-400"
+          />
+          <MicButton
+            hidden={!!newItemName}
+            onPartial={setNewItemName}
+            onFinal={addSpoken}
+            onError={(text) => setSnack({ text })}
           />
           {showSug && suggestions.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 max-h-60 overflow-y-auto">
@@ -582,6 +632,7 @@ export default function InventoryScreen({ listName }) {
           </div>
         </div>
       )}
+      <Snackbar message={snack} onClose={closeSnack} />
     </div>
   )
 }

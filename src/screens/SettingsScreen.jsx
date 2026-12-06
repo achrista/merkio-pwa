@@ -7,6 +7,9 @@ import api from '../api/client'
 import i18n from '../i18n/index.js'
 import { getTheme, setTheme } from '../theme.js'
 import { memberDisplayName } from '../components/ItemRow'
+import MsImportDialog from '../components/MsImportDialog'
+import { historySuggestionsEnabled, setHistorySuggestionsEnabled } from '../components/HistoryChips'
+import { isMsImportAvailable } from '../utils/msTodo'
 
 const BLUE = '#0050AA'
 const LANGS = ['de', 'en', 'fr']
@@ -454,6 +457,8 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
   const [pwMsg, setPwMsg] = useState('')
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
   const [deleteListTarget, setDeleteListTarget] = useState(null) // { list, activeItemCount }
+  const [historyOn, setHistoryOn] = useState(historySuggestionsEnabled())
+  const [showMsImport, setShowMsImport] = useState(false)
 
   const { data: meData } = useQuery({
     queryKey: ['me'],
@@ -621,6 +626,18 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
             ))}
           </div>
         </div>
+        <label className="flex items-center gap-3 px-4 py-3 border-t border-gray-100 cursor-pointer">
+          <div className="flex-1">
+            <div className="text-sm text-gray-800">{t('history.setting')}</div>
+            <div className="text-xs text-gray-400">{t('history.setting_hint')}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={historyOn}
+            onChange={(e) => { setHistoryOn(e.target.checked); setHistorySuggestionsEnabled(e.target.checked) }}
+            className="w-4 h-4"
+          />
+        </label>
       </Section>
 
       {/* Password */}
@@ -674,6 +691,18 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
           />
         ))}
       </Section>
+
+      {isMsImportAvailable() && groups.length > 0 && (
+        <Section title={t('msimport.title')}>
+          <Row label={t('msimport.start')} onClick={() => setShowMsImport(true)} />
+        </Section>
+      )}
+      {showMsImport && (
+        <MsImportDialog
+          groups={groups.filter((g) => g.role !== 'pending')}
+          onClose={() => setShowMsImport(false)}
+        />
+      )}
 
       {/* Feedback */}
       <FeedbackSection />

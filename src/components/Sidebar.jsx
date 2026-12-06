@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { X, Settings, LogOut, ShoppingCart, CheckSquare, StickyNote, ChefHat, Package, Plus, ChevronRight } from 'lucide-react'
+import { X, Settings, LogOut, ShoppingCart, CheckSquare, StickyNote, ChefHat, Package, Plus, ChevronRight, CalendarCheck } from 'lucide-react'
 import GroupAvatar from './GroupAvatar'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueries } from '@tanstack/react-query'
 import api from '../api/client'
+import { useDueItems, dueBuckets } from '../screens/TodayScreen'
 
 const BLUE = '#0050AA'
 
@@ -70,6 +71,38 @@ function GroupSection({ group, isActive, onSelect, navigate }) {
   )
 }
 
+// "Heute" nur, wenn es irgendwo eine To-do-Liste gibt. Die Listen-Abfragen teilen sich
+// den Cache mit den Gruppen-Abschnitten darunter.
+function TodayEntry({ groups, onNavigate }) {
+  const { t } = useTranslation()
+  const location = useLocation()
+  const results = useQueries({
+    queries: groups.map((g) => ({
+      queryKey: ['lists', g.id],
+      queryFn: () => api.get(`/groups/${g.id}/lists`).then((r) => r.data),
+      staleTime: 60_000,
+    })),
+  })
+  const hasTodo = results.some((r) => r.data?.lists?.some((l) => l.type === 'todo'))
+  const { data } = useDueItems(hasTodo)
+  if (!hasTodo) return null
+  const { overdue, now } = dueBuckets(data?.items ?? [], data?.today)
+  const count = overdue.length + now.length
+  const active = location.pathname === '/today'
+  return (
+    <button
+      onClick={() => onNavigate('/today')}
+      className={`flex items-center w-full px-4 py-2 gap-3 text-sm transition-colors ${active ? 'bg-blue-100 text-blue-800 font-medium' : 'hover:bg-gray-100 text-gray-700'}`}
+    >
+      <CalendarCheck size={18} color={BLUE} />
+      <span className="flex-1 text-left">{t('today.title')}</span>
+      {count > 0 && (
+        <span className={`text-xs px-1.5 rounded-full ${overdue.length ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-700'}`}>{count}</span>
+      )}
+    </button>
+  )
+}
+
 export default function Sidebar({ groups, activeGroupId, onSelectGroup, onLogout, onNavigate, onClose }) {
   const { t } = useTranslation()
   const location = useLocation()
@@ -91,6 +124,7 @@ export default function Sidebar({ groups, activeGroupId, onSelectGroup, onLogout
 
       {/* Groups + Lists */}
       <div className="flex-1 overflow-y-auto py-2">
+        <TodayEntry groups={groups} onNavigate={onNavigate} />
         <div className="flex items-center justify-between px-3 py-1">
           <button
             onClick={() => onNavigate('/groups')}

@@ -1,0 +1,47 @@
+{
+  "_info": "Gemeinsame Testfaelle fuer wiederkehrende To-dos. Geprueft von Backend (Jest), PWA (Vitest) und Android (JUnit). Regel-Format siehe backend/src/utils/recurrence.js. 2026-12-06 ist ein Sonntag.",
+  "next": [
+    { "rule": "FREQ=DAILY", "due": "2026-12-06", "today": "2026-12-06", "expect": "2026-12-07" },
+    { "rule": "FREQ=DAILY;INTERVAL=3", "due": "2026-12-06", "today": "2026-12-06", "expect": "2026-12-09" },
+    { "rule": "FREQ=WEEKLY", "due": "2026-12-08", "today": "2026-12-06", "expect": "2026-12-15" },
+    { "rule": "FREQ=WEEKLY;BYDAY=TU,TH", "due": "2026-12-08", "today": "2026-12-06", "expect": "2026-12-10" },
+    { "rule": "FREQ=WEEKLY;BYDAY=TU,TH", "due": "2026-12-10", "today": "2026-12-06", "expect": "2026-12-15" },
+    { "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR", "due": "2026-12-11", "today": "2026-12-06", "expect": "2026-12-21" },
+    { "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "due": "2026-12-11", "today": "2026-12-06", "expect": "2026-12-14" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=31", "due": "2027-01-31", "today": "2027-01-31", "expect": "2027-02-28" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=31", "due": "2027-02-28", "today": "2027-02-28", "expect": "2027-03-31" },
+    { "rule": "FREQ=MONTHLY", "due": "2026-12-15", "today": "2026-12-06", "expect": "2027-01-15" },
+    { "rule": "FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=15", "due": "2026-12-15", "today": "2026-12-06", "expect": "2027-03-15" },
+    { "rule": "FREQ=YEARLY", "due": "2028-02-29", "today": "2028-02-29", "expect": "2029-02-28" },
+    { "rule": "FREQ=YEARLY", "due": "2026-12-24", "today": "2026-12-06", "expect": "2027-12-24" },
+    { "rule": "FREQ=DAILY", "due": "2026-11-01", "today": "2026-12-06", "expect": "2026-12-06" },
+    { "rule": "FREQ=WEEKLY;BYDAY=TU", "due": "2026-11-03", "today": "2026-12-06", "expect": "2026-12-08" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=1", "due": "2026-10-01", "today": "2026-12-06", "expect": "2027-01-01" },
+    { "rule": "FREQ=DAILY", "due": "2026-12-20", "today": "2026-12-06", "expect": "2026-12-21" }
+  ],
+  "first": [
+    { "rule": "FREQ=DAILY", "today": "2026-12-06", "expect": "2026-12-06" },
+    { "rule": "FREQ=WEEKLY", "today": "2026-12-06", "expect": "2026-12-06" },
+    { "rule": "FREQ=WEEKLY;BYDAY=TU", "today": "2026-12-06", "expect": "2026-12-08" },
+    { "rule": "FREQ=WEEKLY;BYDAY=WE,SU", "today": "2026-12-06", "expect": "2026-12-06" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=1", "today": "2026-12-06", "expect": "2027-01-01" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=6", "today": "2026-12-06", "expect": "2026-12-06" },
+    { "rule": "FREQ=MONTHLY;BYMONTHDAY=31", "today": "2027-02-10", "expect": "2027-02-28" }
+  ],
+  "invalid": [
+    "",
+    "FREQ=HOURLY",
+    "FREQ=DAILY;BYDAY=MO",
+    "FREQ=WEEKLY;BYDAY=XX",
+    "FREQ=DAILY;INTERVAL=0",
+    "FREQ=DAILY;COUNT=3",
+    "FREQ=MONTHLY;BYMONTHDAY=32",
+    "INTERVAL=2"
+  ],
+  "normalize": [
+    { "rule": "freq=weekly;byday=th,mo", "due": null, "expect": "FREQ=WEEKLY;BYDAY=MO,TH" },
+    { "rule": "FREQ=DAILY;INTERVAL=1", "due": null, "expect": "FREQ=DAILY" },
+    { "rule": "FREQ=MONTHLY", "due": "2027-01-31", "expect": "FREQ=MONTHLY;BYMONTHDAY=31" },
+    { "rule": "INTERVAL=2;FREQ=WEEKLY", "due": "2026-12-08", "expect": "FREQ=WEEKLY;INTERVAL=2" }
+  ]
+}

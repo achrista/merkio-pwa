@@ -34,6 +34,9 @@ jobs:
         env:
           VITE_API_URL: https://api.merkio.de/api/v1
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          # Client-ID der App-Registrierung bei Microsoft (Import aus Microsoft To Do).
+          # Keine Geheimnis - Repository-Variable. Fehlt sie, ist der Import ausgeblendet.
+          VITE_MS_CLIENT_ID: ${{ vars.VITE_MS_CLIENT_ID }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

@@ -34,6 +34,10 @@ api.interceptors.request.use((config) => {
 
   const lang = localStorage.getItem('locale') ?? navigator.language.split('-')[0] ?? 'de'
   config.headers['Accept-Language'] = lang
+  // Zeitzone für Erinnerungen und "heute" (Server rechnet Termine damit)
+  try {
+    config.headers['X-Timezone'] = Intl.DateTimeFormat().resolvedOptions().timeZone
+  } catch { /* sehr alte Browser: Server nimmt die gespeicherte */ }
 
   return config
 })

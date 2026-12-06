@@ -29,6 +29,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Rückkehrseite der Microsoft-Anmeldung nie durch die App ersetzen
+        navigateFallbackDenylist: [/^\/ms-redirect\.html/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/api\.merkio\.de\/.*/,
