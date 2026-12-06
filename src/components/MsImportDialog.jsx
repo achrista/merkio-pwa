@@ -19,7 +19,9 @@ export default function MsImportDialog({ groups, onClose }) {
   const [msLists, setMsLists] = useState([])
   const [selected, setSelected] = useState(new Set())
   const [includeCompleted, setIncludeCompleted] = useState(false)
-  const [groupId, setGroupId] = useState(groups[0]?.id ?? null)
+  const [chosenGroup, setGroupId] = useState(null)
+  // Gruppen können beim Öffnen per Link noch laden: dann die erste nehmen
+  const groupId = chosenGroup ?? groups[0]?.id ?? null
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
 

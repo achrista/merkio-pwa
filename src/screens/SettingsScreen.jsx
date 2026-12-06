@@ -458,7 +458,10 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
   const [deleteListTarget, setDeleteListTarget] = useState(null) // { list, activeItemCount }
   const [historyOn, setHistoryOn] = useState(historySuggestionsEnabled())
-  const [showMsImport, setShowMsImport] = useState(false)
+  // Android verlinkt hierher mit ?import=microsoft -> Dialog direkt öffnen
+  const [showMsImport, setShowMsImport] = useState(
+    () => isMsImportAvailable() && new URLSearchParams(window.location.search).get('import') === 'microsoft',
+  )
 
   const { data: meData } = useQuery({
     queryKey: ['me'],
