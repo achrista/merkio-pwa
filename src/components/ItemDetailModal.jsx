@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X, Trash2 } from 'lucide-react'
+import { X, Trash2, Camera } from 'lucide-react'
+import api from '../api/client'
+import { useItemPhotoUrl } from './ItemPhoto'
+import { parsePrice, priceInput } from '../utils/shopping'
 import { CATEGORY_ICONS, memberDisplayName, parseAssignedIds } from './ItemRow'
 import { splitQuantityAndUnit } from '../utils/itemInput'
 import { parseRule } from '../utils/recurrence'
@@ -39,7 +42,7 @@ function weekdayShort(code, lang) {
 const BLUE = '#0050AA'
 const ICON_KEYS = Object.keys(CATEGORY_ICONS)
 
-export default function ItemDetailModal({ item, stores, members, listType, onClose, onSave, onDelete }) {
+export default function ItemDetailModal({ item, stores, members, listType, showPrices = false, onClose, onSave, onDelete, onPhotoChanged }) {
   const { t, i18n } = useTranslation()
   const [name, setName] = useState(item.name ?? '')
   const [quantity, setQuantity] = useState([item.quantity, item.unit].filter(Boolean).join(' '))
@@ -55,8 +58,47 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
   const [remindOffset, setRemindOffset] = useState(item.dueTime ? (item.remindOffset ?? null) : 0)
   const [repeat, setRepeat] = useState(() => repeatState(item.recurrence))
   const [steps, setSteps] = useState(Array.isArray(item.steps) ? item.steps : [])
+  // Einkauf (v1.0.22)
+  const [price, setPrice] = useState(priceInput(item.priceCents ?? null, i18n.language))
+  const [priceError, setPriceError] = useState(false)
+  const [urgent, setUrgent] = useState(item.priority === 'A')
+  const [photoItem, setPhotoItem] = useState(item) // aktueller Stand nach Hochladen/Entfernen
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const fileRef = useRef(null)
+  const thumbUrl = useItemPhotoUrl(photoItem, true)
 
   const isTodo = listType === 'todo'
+  const isShopping = listType === 'shopping'
+
+  async function uploadPhoto(file) {
+    if (!file) return
+    setPhotoBusy(true)
+    setPhotoError('')
+    try {
+      const res = await api.put(`/items/${item.id}/photo`, file, { headers: { 'Content-Type': file.type || 'image/jpeg' } })
+      setPhotoItem(res.data.item)
+      onPhotoChanged?.(res.data.item)
+    } catch (err) {
+      setPhotoError(err.response?.data?.error || t('item.photo_failed'))
+    } finally {
+      setPhotoBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  async function removePhoto() {
+    setPhotoBusy(true)
+    try {
+      const res = await api.delete(`/items/${item.id}/photo`)
+      setPhotoItem(res.data.item)
+      onPhotoChanged?.(res.data.item)
+    } catch {
+      setPhotoError(t('item.photo_failed'))
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
   const activeStores = (stores ?? []).filter((s) => s.active)
   // Always include the currently assigned store, even if it is inactive/removed,
   // so it stays visible and changeable.
@@ -93,6 +135,14 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
       patch.quantity = qty.quantity
       patch.unit = qty.unit
       patch.storeId = storeId ?? null
+      if (isShopping) {
+        patch.priority = urgent ? 'A' : 'B'
+        if (showPrices) {
+          const cents = parsePrice(price)
+          if (cents === undefined) { setPriceError(true); return }
+          if (cents !== (item.priceCents ?? null)) patch.priceCents = cents
+        }
+      }
     }
     onSave(patch)
   }
@@ -331,14 +381,87 @@ export default function ItemDetailModal({ item, stores, members, listType, onClo
             </>
           )}
 
-          {/* Note */}
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder={t('items.note_placeholder')}
-            rows={2}
-            className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500 resize-none"
-          />
+          {/* Einkauf: Details (eine Zeile), sonst Notiz */}
+          {isShopping ? (
+            <div>
+              <div className="text-xs text-gray-500 mb-1">{t('item.details')}</div>
+              <input
+                type="text"
+                value={content}
+                maxLength={120}
+                onChange={(e) => setContent(e.target.value.replace(/\n/g, ' '))}
+                placeholder={t('item.details_placeholder')}
+                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+              />
+            </div>
+          ) : (
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder={t('items.note_placeholder')}
+              rows={2}
+              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500 resize-none"
+            />
+          )}
+
+          {isShopping && (
+            <>
+              {showPrices && (
+                <div>
+                  <div className="text-xs text-gray-500 mb-1">{t('prices.label')}</div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={price}
+                    onChange={(e) => { setPrice(e.target.value); setPriceError(false) }}
+                    placeholder={t('prices.placeholder')}
+                    className={`w-40 border rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500 ${priceError ? 'border-red-400' : 'border-gray-300'}`}
+                  />
+                  {priceError && <div className="text-xs text-red-500 mt-1">{t('prices.invalid')}</div>}
+                </div>
+              )}
+
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} className="mt-1" style={{ accentColor: '#ef4444' }} />
+                <span>
+                  <span className="text-sm text-gray-800 flex items-center gap-1.5">
+                    <span className="inline-block w-2 h-2 rounded-full bg-red-500" />{t('item.urgent')}
+                  </span>
+                  <span className="block text-xs text-gray-400">{t('item.urgent_hint')}</span>
+                </span>
+              </label>
+
+              <div>
+                <div className="text-xs text-gray-500 mb-1.5">{t('item.photo')}</div>
+                <div className="flex items-center gap-3">
+                  {thumbUrl && <img src={thumbUrl} alt="" className="w-16 h-16 rounded-lg object-cover" />}
+                  <div className="flex flex-col items-start gap-1">
+                    <button
+                      onClick={() => fileRef.current?.click()}
+                      disabled={photoBusy}
+                      className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border disabled:opacity-50"
+                      style={{ color: BLUE, borderColor: BLUE }}
+                    >
+                      <Camera size={15} />
+                      {photoBusy ? t('item.photo_uploading') : photoItem.photoId ? t('item.photo_replace') : t('item.photo_add')}
+                    </button>
+                    {photoItem.photoId && !photoBusy && (
+                      <button onClick={removePhoto} className="text-xs text-red-500">{t('item.photo_remove')}</button>
+                    )}
+                  </div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => uploadPhoto(e.target.files?.[0])}
+                  />
+                </div>
+                {photoError && <div className="text-xs text-red-500 mt-1">{photoError}</div>}
+              </div>
+            </>
+          )}
 
           {/* Category icon */}
           <div>

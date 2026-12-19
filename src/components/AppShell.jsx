@@ -13,6 +13,25 @@ import SettingsScreen from '../screens/SettingsScreen'
 import StoresScreen from '../screens/StoresScreen'
 import TodayScreen from '../screens/TodayScreen'
 
+/**
+ * Startseite: Wer nur eine Gruppe mit genau einer Liste hat, landet direkt in
+ * dieser Liste – sonst wie bisher in der Gruppenübersicht.
+ */
+function StartRedirect({ groups, loaded }) {
+  const single = loaded && groups.length === 1 ? groups[0] : null
+  const { data, isError } = useQuery({
+    queryKey: ['lists', single?.id],
+    queryFn: () => api.get(`/groups/${single.id}/lists`).then((r) => r.data),
+    enabled: !!single,
+  })
+  if (!loaded) return null
+  if (!single || isError) return <Navigate to="/groups" replace />
+  if (!data) return null
+  const lists = data.lists ?? []
+  if (lists.length === 1) return <Navigate to={`/groups/${single.id}/lists/${lists[0].id}/items`} replace />
+  return <Navigate to="/groups" replace />
+}
+
 export default function AppShell({ onLogout }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -21,7 +40,7 @@ export default function AppShell({ onLogout }) {
   const [activeGroupId, setActiveGroupId] = useState(null)
   const [activeGroupName, setActiveGroupName] = useState('')
 
-  const { data: groupsData } = useQuery({
+  const { data: groupsData, isSuccess: groupsLoaded, isError: groupsFailed } = useQuery({
     queryKey: ['groups'],
     queryFn: () => api.get('/groups').then((r) => r.data),
   })
@@ -78,7 +97,7 @@ export default function AppShell({ onLogout }) {
         <TopBar onMenuClick={() => setDrawerOpen(true)} />
         <div className="flex-1 overflow-y-auto">
           <Routes>
-            <Route path="/" element={<Navigate to="/groups" replace />} />
+            <Route path="/" element={<StartRedirect groups={groups} loaded={groupsLoaded || groupsFailed} />} />
             <Route path="/groups" element={
               <GroupsScreen
                 groups={groups}

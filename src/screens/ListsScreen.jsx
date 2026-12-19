@@ -4,6 +4,8 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, ShoppingCart, CheckSquare, StickyNote, ChefHat, Package, ChevronRight } from 'lucide-react'
 import api from '../api/client'
+import { ItemOrListDialog } from '../components/ListDialogs'
+import { newClientId } from '../utils/shopping'
 
 const BLUE = '#0050AA'
 const YELLOW = '#FFF000'
@@ -16,12 +18,13 @@ function ListTypeIcon({ type, size = 20 }) {
   return <ShoppingCart size={size} color={BLUE} />
 }
 
-function CreateListDialog({ groupId, onClose, onCreated }) {
+function CreateListDialog({ groupId, lists, onClose, onCreated, onItemAdded }) {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const [type, setType] = useState('shopping')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [itemHint, setItemHint] = useState(null) // Einkaufsliste, auf die der Name passen würde
 
   const types = [
     ['shopping', t('lists.type_shopping')],
@@ -34,6 +37,20 @@ function CreateListDialog({ groupId, onClose, onCreated }) {
   async function handleSubmit(e) {
     e.preventDefault()
     if (!name.trim()) return
+    // Klingt der Name nach einem Artikel ("Milch")? Dann nachfragen, ob er auf die
+    // Einkaufsliste soll – ein häufiger Fehler beim Einstieg.
+    const shopping = lists.find((l) => l.type === 'shopping')
+    if (shopping && type === 'shopping') {
+      try {
+        const res = await api.get(`/groups/${groupId}/list-name-hint`, { params: { name: name.trim() } })
+        if (res.data.looksLikeItem) { setItemHint(shopping); return }
+      } catch { /* Hinweis ist nur eine Hilfe */ }
+    }
+    await createList()
+  }
+
+  async function createList() {
+    setItemHint(null)
     setLoading(true)
     try {
       await api.post(`/groups/${groupId}/lists`, { name: name.trim(), type })
@@ -43,6 +60,29 @@ function CreateListDialog({ groupId, onClose, onCreated }) {
     } finally {
       setLoading(false)
     }
+  }
+
+  async function addAsItem() {
+    const list = itemHint
+    setItemHint(null)
+    try {
+      await api.post(`/lists/${list.id}/items`, { name: name.trim(), clientId: newClientId() })
+      onItemAdded(list, name.trim())
+    } catch {
+      setError(t('items.add_failed'))
+    }
+  }
+
+  if (itemHint) {
+    return (
+      <ItemOrListDialog
+        name={name.trim()}
+        listName={itemHint.name}
+        onAddItem={addAsItem}
+        onCreateList={createList}
+        onClose={() => setItemHint(null)}
+      />
+    )
   }
 
   return (
@@ -157,6 +197,11 @@ export default function ListsScreen() {
       {showCreate && (
         <CreateListDialog
           groupId={groupId}
+          lists={lists}
+          onItemAdded={(list) => {
+            setShowCreate(false)
+            navigate(`/groups/${groupId}/lists/${list.id}/items`)
+          }}
           onClose={() => setShowCreate(false)}
           onCreated={() => {
             setShowCreate(false)

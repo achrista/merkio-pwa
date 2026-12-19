@@ -10,6 +10,8 @@ import { memberDisplayName } from '../components/ItemRow'
 import MsImportDialog from '../components/MsImportDialog'
 import { historySuggestionsEnabled, setHistorySuggestionsEnabled } from '../components/HistoryChips'
 import { isMsImportAvailable } from '../utils/msTodo'
+import WebPushSetting from '../components/WebPushSetting'
+import TemplatesSetting from '../components/TemplatesSetting'
 
 const BLUE = '#0050AA'
 const LANGS = ['de', 'en', 'fr']
@@ -643,6 +645,11 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
         </label>
       </Section>
 
+      {/* Benachrichtigungen im Browser (v1.0.22) */}
+      <Section title={t('settings.notifications')}>
+        <WebPushSetting />
+      </Section>
+
       {/* Password */}
       <Section title={t('settings.change_password')}>
         <div className="px-4 py-3 space-y-3">
@@ -694,6 +701,12 @@ export default function SettingsScreen({ onLogout, onGroupsChanged }) {
           />
         ))}
       </Section>
+
+      {groups.some((g) => g.role !== 'pending') && (
+        <Section title={t('templates.manage')}>
+          <TemplatesSetting groups={groups} />
+        </Section>
+      )}
 
       {isMsImportAvailable() && groups.length > 0 && (
         <Section title={t('msimport.title')}>

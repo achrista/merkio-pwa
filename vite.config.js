@@ -11,7 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // Neue Version erst auf „Neu laden“ (UpdateBanner), nie mitten im Schreiben
+      registerType: 'prompt',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
       manifest: {
         name: 'Merkio',
@@ -29,6 +30,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Web-Push: Anzeige und Klick auf Benachrichtigungen
+        importScripts: ['push-sw.js'],
         // Rückkehrseite der Microsoft-Anmeldung nie durch die App ersetzen
         navigateFallbackDenylist: [/^\/ms-redirect\.html/],
         runtimeCaching: [

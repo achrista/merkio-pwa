@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trash2, Plus, Repeat, Bell } from 'lucide-react'
+import { Trash2, Plus, Repeat, Bell, Camera } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatDue, dueTone, stepsCount } from '../utils/todoFormat'
 
@@ -49,10 +49,14 @@ function dueColor(item) {
   return 'text-gray-800'
 }
 
-export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, onStepToggle, subtitle, done }) {
+export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, onStepToggle, onPhoto, priceText, subtitle, done }) {
   const { t, i18n } = useTranslation()
   const [stepsOpen, setStepsOpen] = useState(false)
   const isTodo = listType === 'todo'
+  const isShopping = listType === 'shopping'
+  // Einkauf (v1.0.22): dringend = priority A, Details = content (eine Zeile)
+  const urgent = isShopping && !done && item.priority === 'A'
+  const details = isShopping && typeof item.content === 'string' ? item.content.trim() : ''
   const checked = !!item.checked
   const categoryColor = CATEGORY_COLORS[item.iconKey] ?? '#cbd5e1'
   const emoji = CATEGORY_ICONS[item.iconKey]
@@ -92,10 +96,19 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
       {/* Name + meta (click to edit) */}
       <button onClick={onClick} className="flex-1 min-w-0 text-left">
         <div className={`text-sm truncate ${done ? 'line-through text-gray-400' : (isTodo && dueStr ? dueColor(item) : 'text-gray-800')}`}>
+          {urgent && (
+            <span
+              className="inline-block w-2 h-2 rounded-full bg-red-500 mr-1.5 align-middle"
+              title={t('item.urgent')}
+              aria-label={t('item.urgent')}
+            />
+          )}
           {emoji && <span className="mr-1">{emoji}</span>}
           {item.name}
           {!isTodo && qty && <span className="text-gray-400 ml-1.5 text-xs">{qty}</span>}
+          {priceText && <span className="text-gray-400 ml-1.5 text-xs">· {priceText}</span>}
         </div>
+        {details && <div className="text-xs text-gray-400 mt-0.5 truncate">{details}</div>}
         {(meta.length > 0 || (isTodo && dueStr)) && (
           <div className="text-xs text-gray-400 mt-0.5 truncate flex items-center gap-1">
             {isTodo && dueStr && (
@@ -111,6 +124,13 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
           </div>
         )}
       </button>
+
+      {/* Foto am Artikel: Tippen zeigt es groß */}
+      {isShopping && item.photoId && onPhoto && (
+        <button onClick={onPhoto} title={t('item.show_photo')} aria-label={t('item.show_photo')} className="text-gray-400 hover:text-gray-600 p-0.5 shrink-0">
+          <Camera size={16} />
+        </button>
+      )}
 
       {/* Schritte: Zähler klappt sie unter der Aufgabe auf */}
       {isTodo && count && !done && (

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine, ArrowDownAZ } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine, ArrowDownAZ, ClipboardList, X } from 'lucide-react'
 import api from '../api/client'
 import NoteEditor from '../components/NoteEditor'
 import ItemRow, { CATEGORY_ICONS } from '../components/ItemRow'
@@ -22,6 +22,10 @@ import { formatDue, recurrenceLabel } from '../utils/todoFormat'
 import MicButton from '../components/MicButton'
 import HistoryChips, { historySuggestionsEnabled } from '../components/HistoryChips'
 import Snackbar from '../components/Snackbar'
+import ListMenu from '../components/ListMenu'
+import { MessageDialog, SaveTemplateDialog, TemplatePickDialog } from '../components/ListDialogs'
+import { PhotoViewer } from '../components/ItemPhoto'
+import { formatPrice, itemTotalCents, openTotalCents, newClientId, itemLine, shareText, printHtml, titleWithDate } from '../utils/shopping'
 
 const BLUE = '#0050AA'
 const YELLOW = '#FFF000'
@@ -66,6 +70,12 @@ export default function ItemsScreen() {
   const [inputFocused, setInputFocused] = useState(false)
   const [parseDismissed, setParseDismissed] = useState(false) // ✕ am erkannten Termin
   const closeSnack = useCallback(() => setSnack(null), [])
+  // v1.0.22
+  const [showMessage, setShowMessage] = useState(false)
+  const [showSaveTpl, setShowSaveTpl] = useState(false)
+  const [showTplPick, setShowTplPick] = useState(false)
+  const [viewPhoto, setViewPhoto] = useState(null)
+  const [priceHintSeen, setPriceHintSeen] = useState(() => localStorage.getItem('merkio.priceHintSeen') === '1')
 
   // List meta (type + name) — not included in the items response
   const { data: listMeta } = useQuery({
@@ -162,8 +172,13 @@ export default function ItemsScreen() {
     }
   }, [queryClient, listId, invalidate])
 
-  // SSE: Änderungen anderer Geräte landen direkt im Query-Cache
-  useListEvents(listId)
+  // SSE: Änderungen anderer Geräte landen direkt im Query-Cache;
+  // Kurznachrichten der Gruppe erscheinen als Hinweis.
+  const onListMessage = useCallback((msg) => {
+    const text = t(`message.${msg.kind}`)
+    setSnack({ text: t('message.received', { name: msg.actorName, text }) })
+  }, [t])
+  useListEvents(listId, { onMessage: onListMessage })
 
   // Autocomplete (shopping lists only, debounced)
   useEffect(() => {
@@ -192,7 +207,7 @@ export default function ItemsScreen() {
     setNewItemName('')
     setShowSug(false)
     try {
-      const body = { name: itemName, ...extra }
+      const body = { name: itemName, clientId: newClientId(), ...extra }
       if (quantity) body.quantity = quantity
       if (unit) body.unit = unit
       const res = await api.post(`/lists/${listId}/items`, body)
@@ -220,7 +235,7 @@ export default function ItemsScreen() {
         if (parsedTask.recurrence) body.recurrence = parsedTask.recurrence
       }
       try {
-        await api.post(`/lists/${listId}/items`, body)
+        await api.post(`/lists/${listId}/items`, { ...body, clientId: newClientId() })
         invalidate()
       } catch (err) {
         console.error('addItem failed', err)
@@ -310,7 +325,7 @@ export default function ItemsScreen() {
           const res = await patchItem(dup, { quantity: merged, unit: null })
           if (res) done.push({ merged: res.item, before })
         } else {
-          const body = { name: entry.name }
+          const body = { name: entry.name, clientId: newClientId() }
           if (entry.quantity) body.quantity = entry.quantity
           if (entry.unit) body.unit = entry.unit
           const r = await api.post(`/lists/${listId}/items`, body)
@@ -366,7 +381,7 @@ export default function ItemsScreen() {
   async function importRecipe(ingredients) {
     try {
       for (const ing of ingredients) {
-        const body = { name: ing.name }
+        const body = { name: ing.name, clientId: newClientId() }
         if (ing.quantity) body.quantity = String(ing.quantity)
         if (ing.unit) body.unit = ing.unit
         if (ing.iconKey) body.iconKey = ing.iconKey
@@ -374,6 +389,131 @@ export default function ItemsScreen() {
       }
       invalidate()
     } catch (err) { console.error('importRecipe failed', err) }
+  }
+
+  // ── Listenmenü (v1.0.22) ────────────────────────────────────────────────
+  const notify = !!listMeta?.notify
+  const showPrices = isShopping && (listMeta?.showPrices ?? 1) !== 0 && listMeta?.showPrices !== false
+
+  async function toggleNotify() {
+    const next = !notify
+    queryClient.setQueryData(['list', Number(listId)], (old) => old && { ...old, notify: next })
+    try {
+      await api.put(`/lists/${listId}/notify`, { enabled: next })
+    } catch {
+      queryClient.invalidateQueries({ queryKey: ['list', Number(listId)] })
+    }
+  }
+
+  async function sendMessage(kind) {
+    setShowMessage(false)
+    try {
+      await api.post(`/lists/${listId}/message`, { kind })
+      setSnack({ text: kind === 'going' ? `${t('message.sent')} · ${t('message.going_hint')}` : t('message.sent') })
+    } catch (err) {
+      setSnack({ text: err.response?.status === 429 ? t('message.too_soon') : (err.response?.data?.error || t('common.error', { msg: err.message })) })
+    }
+  }
+
+  async function togglePrices() {
+    const next = !showPrices
+    queryClient.setQueryData(['list', Number(listId)], (old) => old && { ...old, showPrices: next ? 1 : 0 })
+    try {
+      await api.patch(`/lists/${listId}`, { showPrices: next })
+    } catch {
+      queryClient.invalidateQueries({ queryKey: ['list', Number(listId)] })
+    }
+  }
+
+  // Offene Einträge so gegliedert, wie die Liste gerade angezeigt wird
+  function openSections() {
+    if (groups) return groups.map((g) => ({ label: g.label, items: g.items }))
+    return [{ items: activeItems }]
+  }
+  const lineOf = (item) => itemLine(item, {
+    extra: showPrices && item.priceCents != null ? formatPrice(itemTotalCents(item), i18n.language) : null,
+  })
+
+  async function shareList() {
+    if (!activeItems.length) { setSnack({ text: t('listmenu.nothing_open') }); return }
+    const text = shareText(titleWithDate(listName, i18n.language), openSections(), { lineOf })
+    if (navigator.share) {
+      try { await navigator.share({ title: listName, text }); return } catch (err) {
+        if (err?.name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setSnack({ text: t('listmenu.copied') })
+    } catch { setSnack({ text: t('common.error', { msg: 'clipboard' }) }) }
+  }
+
+  function printList() {
+    if (!activeItems.length) { setSnack({ text: t('listmenu.nothing_open') }); return }
+    const html = printHtml(titleWithDate(listName, i18n.language), openSections(), { lineOf, lang: i18n.language })
+    const w = window.open('', '_blank')
+    if (!w) return
+    w.document.open()
+    w.document.write(html)
+    w.document.close()
+    w.focus()
+    setTimeout(() => { try { w.print() } catch { /* Fenster schon zu */ } }, 250)
+  }
+
+  async function saveTemplate(name) {
+    const tplItems = activeItems.map((i) => ({
+      name: i.name,
+      quantity: i.quantity || null,
+      unit: i.unit || null,
+      details: typeof i.content === 'string' && !i.content.startsWith('{') ? i.content || null : null,
+      category: i.category || null,
+      iconKey: i.iconKey || null,
+    }))
+    try {
+      await api.post(`/groups/${groupId}/templates`, { name, items: tplItems })
+      queryClient.invalidateQueries({ queryKey: ['templates', Number(groupId)] })
+      setShowSaveTpl(false)
+      setSnack({ text: t('templates.saved', { name }) })
+    } catch (err) {
+      setSnack({ text: err.response?.data?.error || t('common.error', { msg: err.message }) })
+    }
+  }
+
+  // Vorlage einfügen: gleiche offene Artikel werden zusammengeführt statt doppelt angelegt
+  async function insertTemplate(tplItems) {
+    let count = 0
+    for (const ti of tplItems) {
+      const dup = freshItems().find((i) => !i.checked && isSimilarName(i.name, ti.name))
+      try {
+        if (dup) {
+          const add = [ti.quantity, ti.unit].filter(Boolean).join(' ')
+          if (add) {
+            const merged = mergeQuantity([dup.quantity, dup.unit].filter(Boolean).join(' '), add)
+            await patchItem(dup, { quantity: merged, unit: null })
+          }
+        } else {
+          const body = { name: ti.name, clientId: newClientId() }
+          if (ti.quantity) body.quantity = ti.quantity
+          if (ti.unit) body.unit = ti.unit
+          if (ti.details) body.content = ti.details
+          if (ti.iconKey) body.iconKey = ti.iconKey
+          if (ti.category) body.category = ti.category
+          await api.post(`/lists/${listId}/items`, body)
+        }
+        count++
+      } catch (err) { console.error('template item failed', err) }
+    }
+    invalidate()
+    queryClient.invalidateQueries({ queryKey: ['history', Number(listId)] })
+    setShowTplPick(false)
+    setSnack({ text: t('templates.added', { count }) })
+  }
+
+  function onPhotoChanged(updated) {
+    queryClient.setQueryData(['items', Number(listId)], (old) => old && ({
+      ...old,
+      items: old.items.map((i) => (i.id === updated.id ? updated : i)),
+    }))
   }
 
   async function saveListNote(content) {
@@ -482,9 +622,12 @@ export default function ItemsScreen() {
   // Aktive Items nach position, dann id — neue & wiederhergestellte Items bekommen
   // serverseitig MAX(position)+1 und landen so unten. Explizit sortieren, damit auch
   // per SSE (ohne Refetch) hereinkommende Updates sofort korrekt einsortiert werden.
+  // Einkauf: dringende Artikel stehen oben (auch innerhalb der Gruppen).
+  const urgentFirst = (a, b) => (b.priority === 'A') - (a.priority === 'A')
   const activeItems = items
     .filter((i) => !isCheckedItem(i))
     .sort(sortAz ? compareByName : (a, b) => (a.position - b.position) || (a.id - b.id))
+    .sort(isShopping ? urgentFirst : () => 0)
   // Abgehakte Items: zuletzt Abgehaktes oben (checkedAt absteigend); fehlender
   // Zeitstempel sortiert nach unten. Array.sort ist stabil → bei gleichem checkedAt
   // bleibt die Server-Reihenfolge (position, id) erhalten.
@@ -555,6 +698,8 @@ export default function ItemsScreen() {
       onDelete={() => deleteItem(item)}
       onClick={() => setOpenItem(item)}
       onStepToggle={(step, d) => toggleStep(item, step, d)}
+      onPhoto={() => setViewPhoto(item)}
+      priceText={showPrices && item.priceCents != null ? formatPrice(itemTotalCents(item), i18n.language) : null}
       done={done}
     />
   )
@@ -577,6 +722,30 @@ export default function ItemsScreen() {
     </button>
   )
 
+  const totalCents = showPrices ? openTotalCents(items) : null
+  function dismissPriceHint() {
+    localStorage.setItem('merkio.priceHintSeen', '1')
+    setPriceHintSeen(true)
+  }
+
+  const listMenu = (light) => (
+    <ListMenu
+      light={light}
+      isShopping={isShopping}
+      notify={notify}
+      showPrices={showPrices}
+      onNotify={toggleNotify}
+      onMessage={() => setShowMessage(true)}
+      onShare={shareList}
+      onPrint={printList}
+      onSaveTemplate={() => {
+        if (!activeItems.length) { setSnack({ text: t('listmenu.nothing_open') }); return }
+        setShowSaveTpl(true)
+      }}
+      onTogglePrices={togglePrices}
+    />
+  )
+
   const toggleBtn = (active, onClick, Icon, label) => (
     <button
       onClick={onClick}
@@ -595,31 +764,33 @@ export default function ItemsScreen() {
     <div className="flex flex-col h-full">
       {/* Desktop top bar */}
       <div
-        className="hidden min-[900px]:flex items-center px-4 h-14 shrink-0 gap-3"
+        className="hidden min-[900px]:flex items-center px-4 h-14 shrink-0 gap-2"
         style={{ backgroundColor: BLUE }}
       >
-        <button onClick={() => navigate(`/groups/${groupId}/lists`)} className="text-white">
+        <button onClick={() => navigate(`/groups/${groupId}/lists`)} className="text-white shrink-0" aria-label={t('common.back')}>
           <ArrowLeft size={22} />
         </button>
-        <span className="text-white font-semibold text-lg truncate">{listName}</span>
+        <span className="text-white font-semibold text-base truncate min-w-0 flex-1">{listName}</span>
         {!isNotes && (
-          <button onClick={toggleNote} title={t('items.note')} className="ml-auto shrink-0">
-            <StickyNote size={22} color={listNote?.trim() ? YELLOW : 'white'} />
+          <button onClick={toggleNote} title={t('items.note')} className="shrink-0 p-1">
+            <StickyNote size={20} color={listNote?.trim() ? YELLOW : 'white'} />
           </button>
         )}
+        {listMenu(true)}
       </div>
 
       {/* Mobile sub-header with list name */}
       <div className="min-[900px]:hidden flex items-center px-4 py-2 bg-blue-50 border-b border-blue-100 gap-2">
-        <button onClick={() => navigate(`/groups/${groupId}/lists`)} className="text-blue-800">
+        <button onClick={() => navigate(`/groups/${groupId}/lists`)} className="text-blue-800 shrink-0" aria-label={t('common.back')}>
           <ArrowLeft size={18} />
         </button>
-        <span className="font-medium text-sm text-blue-900 truncate">{listName}</span>
+        <span className="font-medium text-sm text-blue-900 truncate min-w-0 flex-1">{listName}</span>
         {!isNotes && (
-          <button onClick={toggleNote} title={t('items.note')} className="ml-auto shrink-0 text-blue-800">
+          <button onClick={toggleNote} title={t('items.note')} className="shrink-0 p-1 text-blue-800">
             <StickyNote size={18} color={listNote?.trim() ? '#ca8a04' : undefined} />
           </button>
         )}
+        {listMenu(false)}
       </div>
 
       {/* Add input */}
@@ -682,9 +853,23 @@ export default function ItemsScreen() {
           </button>
         )}
 
+        {/* Vorlage einfügen (shopping only) */}
+        {isShopping && (
+          <button
+            onClick={() => setShowTplPick(true)}
+            title={t('templates.insert')}
+            aria-label={t('templates.insert')}
+            className="px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+          >
+            <ClipboardList size={18} />
+          </button>
+        )}
+
         <button
           onClick={() => addItem()}
           disabled={!newItemName.trim()}
+          title={addPlaceholder.replace(/\s*…$/, '')}
+          aria-label={addPlaceholder.replace(/\s*…$/, '')}
           className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
           style={{ backgroundColor: BLUE }}
         >
@@ -834,6 +1019,21 @@ export default function ItemsScreen() {
         )}
       </div>
 
+      {/* Preise: Summe erst, wenn ein Preis da ist; einmaliger Hinweis statt Startdialog */}
+      {totalCents != null && (
+        <div className="px-4 py-2 bg-white border-t border-gray-100 flex items-center gap-3 shrink-0">
+          {!priceHintSeen && (
+            <span className="text-xs text-gray-400 flex-1 flex items-center gap-1">
+              {t('prices.hint')}
+              <button onClick={dismissPriceHint} aria-label={t('common.close')} className="text-gray-400 hover:text-gray-600"><X size={14} /></button>
+            </span>
+          )}
+          <span className="ml-auto text-sm font-semibold text-gray-700">
+            {t('prices.total', { amount: formatPrice(totalCents, i18n.language) })}
+          </span>
+        </div>
+      )}
+
       {/* Note editor overlay */}
       {openNote && (
         <NoteEditor
@@ -851,6 +1051,8 @@ export default function ItemsScreen() {
           stores={storesEnabled ? activeStores : []}
           members={members}
           listType={listType}
+          showPrices={showPrices}
+          onPhotoChanged={onPhotoChanged}
           onClose={() => setOpenItem(null)}
           onSave={(patch) => { saveItem(openItem, patch); setOpenItem(null) }}
           onDelete={() => { deleteItem(openItem); setOpenItem(null) }}
@@ -890,6 +1092,15 @@ export default function ItemsScreen() {
           onSave={saveCategoryOrder}
         />
       )}
+
+      {showMessage && <MessageDialog onSend={sendMessage} onClose={() => setShowMessage(false)} />}
+      {showSaveTpl && (
+        <SaveTemplateDialog count={activeItems.length} onSave={saveTemplate} onClose={() => setShowSaveTpl(false)} />
+      )}
+      {showTplPick && (
+        <TemplatePickDialog groupId={groupId} onInsert={insertTemplate} onClose={() => setShowTplPick(false)} />
+      )}
+      {viewPhoto && <PhotoViewer item={viewPhoto} onClose={() => setViewPhoto(null)} />}
 
       <Snackbar message={snack} onClose={closeSnack} />
 

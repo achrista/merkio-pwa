@@ -85,16 +85,21 @@
     "name_label": "Nom du groupe"
   },
   "lists": {
-    "create_cd": "Créer une liste",
+    "create_cd": "Nouvelle liste",
     "empty_title": "Aucune liste",
-    "empty_hint": "Cliquez sur + pour créer une liste.",
+    "empty_hint": "Crée une liste avec « Nouvelle liste », par exemple pour les courses.",
     "create_failed": "Impossible de créer la liste",
     "new_title": "Nouvelle liste",
     "type_shopping": "Liste de courses",
     "type_todo": "Liste de tâches",
     "type_notes": "Liste de notes",
     "type_recipes": "Recettes",
-    "type_inventory": "Inventaire"
+    "type_inventory": "Inventaire",
+    "item_hint_title": "Liste ou article ?",
+    "item_hint_text": "« {{name}} » ressemble à un article. L’ajouter à la liste de courses « {{list}} » ?",
+    "item_hint_add": "Ajouter à la liste de courses",
+    "item_hint_create": "Créer quand même une liste",
+    "item_hint_added": "« {{name}} » est maintenant sur « {{list}} »."
   },
   "drawer": {
     "groups": "Groupes",
@@ -358,7 +363,8 @@
     "delete_list_title": "Supprimer la liste quand même ?",
     "delete_list_text": "« {{name}} » a encore {{count}} entrées actives. Toutes les entrées seront supprimées définitivement.",
     "delete_anyway": "Supprimer quand même",
-    "about_build": "Version de l’appli web"
+    "about_build": "Version de l’appli web",
+    "notifications": "Notifications"
   },
   "cat": {
     "food": "Alimentation",
@@ -523,5 +529,77 @@
   "history": {
     "setting": "Suggestions pendant la saisie",
     "setting_hint": "Affiche dans les listes de courses ce que votre groupe achète souvent."
+  },
+  "listmenu": {
+    "title": "Menu de la liste",
+    "notify": "Me prévenir des nouveaux articles",
+    "message": "Message au groupe …",
+    "share_text": "Partager en texte",
+    "print": "Imprimer",
+    "save_template": "Enregistrer comme modèle …",
+    "hide_prices": "Masquer les prix",
+    "show_prices": "Afficher les prix",
+    "copied": "Liste copiée dans le presse-papiers",
+    "nothing_open": "Rien à faire sur la liste."
+  },
+  "message": {
+    "title": "Message au groupe",
+    "going": "Je pars faire les courses – autre chose ?",
+    "done": "Les courses sont faites.",
+    "look": "Jette un œil à la liste, s’il te plaît.",
+    "sent": "Message envoyé",
+    "too_soon": "Merci d’attendre une minute avant le prochain message.",
+    "received": "{{name}} : {{text}}",
+    "going_hint": "Tu seras prévenu tout de suite des nouveaux articles pendant 30 minutes."
+  },
+  "templates": {
+    "insert": "Insérer un modèle",
+    "none": "Pas encore de modèle. Enregistre une liste comme modèle depuis le menu de la liste.",
+    "pick_title": "Insérer un modèle",
+    "save_title": "Enregistrer comme modèle",
+    "save_hint": "Les {{count}} articles à acheter sont enregistrés avec quantité et détails.",
+    "name_placeholder": "ex. Barbecue",
+    "saved": "Modèle « {{name}} » enregistré",
+    "added": "{{count}} articles ajoutés",
+    "manage": "Modèles",
+    "manage_hint": "Les modèles appartiennent au groupe. Insère-les via « Insérer un modèle » dans une liste de courses.",
+    "rename": "Renommer",
+    "edit_items": "Modifier les articles",
+    "delete_confirm": "Supprimer le modèle « {{name}} » ?",
+    "item_count": "{{count}} articles",
+    "add_item": "Ajouter un article"
+  },
+  "prices": {
+    "label": "Prix",
+    "placeholder": "ex. 2,49",
+    "invalid": "Merci d’indiquer un prix comme 2,49.",
+    "total": "Env. {{amount}}",
+    "hint": "Tu peux masquer les prix dans le menu de la liste."
+  },
+  "item": {
+    "details": "Détails",
+    "details_placeholder": "ex. sans lactose, le paquet bleu",
+    "urgent": "Urgent",
+    "urgent_hint": "Affiché en haut, tout le monde est prévenu tout de suite.",
+    "photo": "Photo",
+    "photo_add": "Ajouter une photo",
+    "photo_replace": "Changer la photo",
+    "photo_remove": "Supprimer la photo",
+    "photo_failed": "Impossible d’enregistrer la photo.",
+    "photo_uploading": "Enregistrement de la photo …",
+    "show_photo": "Voir la photo",
+    "add": "Ajouter"
+  },
+  "push": {
+    "title": "Notifications dans ce navigateur",
+    "hint": "Rappels, nouveaux articles et messages du groupe – même quand Merkio est fermé.",
+    "enable": "Activer",
+    "disable": "Désactiver",
+    "on": "Activées",
+    "denied": "Le navigateur bloque les notifications de Merkio. Autorise-les dans les réglages du site.",
+    "unsupported": "Ce navigateur ne peut pas recevoir de notifications.",
+    "ios_hint": "Sur iPhone et iPad, ajoute d’abord Merkio à l’écran d’accueil et ouvre-le depuis là.",
+    "server_off": "Les notifications du navigateur ne sont pas encore configurées sur le serveur.",
+    "failed": "Impossible d’activer les notifications."
   }
 }

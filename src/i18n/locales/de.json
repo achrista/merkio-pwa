@@ -85,16 +85,21 @@
     "name_label": "Gruppenname"
   },
   "lists": {
-    "create_cd": "Liste erstellen",
+    "create_cd": "Neue Liste",
     "empty_title": "Noch keine Listen",
-    "empty_hint": "Klicke auf + um eine Liste anzulegen.",
+    "empty_hint": "Lege mit „Neue Liste“ eine Liste an, zum Beispiel für den Einkauf.",
     "create_failed": "Liste konnte nicht erstellt werden",
     "new_title": "Neue Liste",
     "type_shopping": "Einkaufsliste",
     "type_todo": "To-do-Liste",
     "type_notes": "Notizliste",
     "type_recipes": "Rezepte",
-    "type_inventory": "Vorrat"
+    "type_inventory": "Vorrat",
+    "item_hint_title": "Liste oder Artikel?",
+    "item_hint_text": "„{{name}}“ klingt nach einem Artikel. Soll er auf die Einkaufsliste „{{list}}“?",
+    "item_hint_add": "Auf die Einkaufsliste",
+    "item_hint_create": "Trotzdem als Liste anlegen",
+    "item_hint_added": "„{{name}}“ steht jetzt auf „{{list}}“."
   },
   "drawer": {
     "groups": "Gruppen",
@@ -358,7 +363,8 @@
     "delete_list_title": "Liste trotzdem löschen?",
     "delete_list_text": "\"{{name}}\" hat noch {{count}} aktive Einträge. Alle Einträge werden unwiderruflich gelöscht.",
     "delete_anyway": "Trotzdem löschen",
-    "about_build": "Stand der Web-App"
+    "about_build": "Stand der Web-App",
+    "notifications": "Benachrichtigungen"
   },
   "cat": {
     "food": "Lebensmittel",
@@ -523,5 +529,77 @@
   "history": {
     "setting": "Vorschläge beim Eingeben",
     "setting_hint": "Zeigt in Einkaufslisten, was eure Gruppe oft kauft."
+  },
+  "listmenu": {
+    "title": "Listenmenü",
+    "notify": "Bei neuen Einträgen benachrichtigen",
+    "message": "Nachricht an die Gruppe …",
+    "share_text": "Als Text teilen",
+    "print": "Drucken",
+    "save_template": "Als Vorlage speichern …",
+    "hide_prices": "Preise ausblenden",
+    "show_prices": "Preise einblenden",
+    "copied": "Liste in die Zwischenablage kopiert",
+    "nothing_open": "Auf der Liste ist nichts offen."
+  },
+  "message": {
+    "title": "Nachricht an die Gruppe",
+    "going": "Ich gehe jetzt einkaufen – noch etwas?",
+    "done": "Einkauf ist erledigt.",
+    "look": "Bitte schau auf die Liste.",
+    "sent": "Nachricht verschickt",
+    "too_soon": "Bitte warte eine Minute bis zur nächsten Nachricht.",
+    "received": "{{name}}: {{text}}",
+    "going_hint": "Neue Einträge der nächsten 30 Minuten bekommst du sofort gemeldet."
+  },
+  "templates": {
+    "insert": "Vorlage einfügen",
+    "none": "Noch keine Vorlagen. Speichere eine Liste über das Listenmenü als Vorlage.",
+    "pick_title": "Vorlage einfügen",
+    "save_title": "Als Vorlage speichern",
+    "save_hint": "Gespeichert werden die {{count}} offenen Artikel mit Menge und Details.",
+    "name_placeholder": "z. B. Grillabend",
+    "saved": "Vorlage „{{name}}“ gespeichert",
+    "added": "{{count}} Artikel eingefügt",
+    "manage": "Vorlagen",
+    "manage_hint": "Vorlagen gehören der Gruppe. Einfügen über „Vorlage einfügen“ in einer Einkaufsliste.",
+    "rename": "Umbenennen",
+    "edit_items": "Artikel bearbeiten",
+    "delete_confirm": "Vorlage „{{name}}“ löschen?",
+    "item_count": "{{count}} Artikel",
+    "add_item": "Artikel hinzufügen"
+  },
+  "prices": {
+    "label": "Preis",
+    "placeholder": "z. B. 2,49",
+    "invalid": "Bitte einen Preis wie 2,49 eingeben.",
+    "total": "Ca. {{amount}}",
+    "hint": "Preise kannst du im Listenmenü ausblenden."
+  },
+  "item": {
+    "details": "Details",
+    "details_placeholder": "z. B. laktosefrei, die blaue Packung",
+    "urgent": "Dringend",
+    "urgent_hint": "Steht oben und alle bekommen sofort Bescheid.",
+    "photo": "Foto",
+    "photo_add": "Foto hinzufügen",
+    "photo_replace": "Anderes Foto",
+    "photo_remove": "Foto entfernen",
+    "photo_failed": "Das Foto ließ sich nicht speichern.",
+    "photo_uploading": "Foto wird gespeichert …",
+    "show_photo": "Foto ansehen",
+    "add": "Hinzufügen"
+  },
+  "push": {
+    "title": "Benachrichtigungen in diesem Browser",
+    "hint": "Erinnerungen, neue Einträge und Nachrichten der Gruppe – auch wenn Merkio nicht offen ist.",
+    "enable": "Einschalten",
+    "disable": "Ausschalten",
+    "on": "Eingeschaltet",
+    "denied": "Der Browser blockiert Benachrichtigungen für Merkio. Erlaube sie in den Website-Einstellungen.",
+    "unsupported": "Dieser Browser kann keine Benachrichtigungen empfangen.",
+    "ios_hint": "Auf iPhone und iPad zuerst „Zum Home-Bildschirm“ hinzufügen und Merkio von dort öffnen.",
+    "server_off": "Benachrichtigungen im Browser sind auf dem Server noch nicht eingerichtet.",
+    "failed": "Einschalten hat nicht geklappt."
   }
 }

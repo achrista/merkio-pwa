@@ -85,16 +85,21 @@
     "name_label": "Group name"
   },
   "lists": {
-    "create_cd": "Create list",
+    "create_cd": "New list",
     "empty_title": "No lists yet",
-    "empty_hint": "Click + to create a list.",
+    "empty_hint": "Use “New list” to create one, for example for groceries.",
     "create_failed": "Could not create list",
     "new_title": "New list",
     "type_shopping": "Shopping list",
     "type_todo": "To-do list",
     "type_notes": "Notes list",
     "type_recipes": "Recipes",
-    "type_inventory": "Inventory"
+    "type_inventory": "Inventory",
+    "item_hint_title": "List or item?",
+    "item_hint_text": "“{{name}}” sounds like an item. Add it to the shopping list “{{list}}”?",
+    "item_hint_add": "Add to shopping list",
+    "item_hint_create": "Create as list anyway",
+    "item_hint_added": "“{{name}}” is now on “{{list}}”."
   },
   "drawer": {
     "groups": "Groups",
@@ -358,7 +363,8 @@
     "delete_list_title": "Delete list anyway?",
     "delete_list_text": "\"{{name}}\" still has {{count}} active entries. All entries will be permanently deleted.",
     "delete_anyway": "Delete anyway",
-    "about_build": "Web app build"
+    "about_build": "Web app build",
+    "notifications": "Notifications"
   },
   "cat": {
     "food": "Groceries",
@@ -523,5 +529,77 @@
   "history": {
     "setting": "Suggestions while typing",
     "setting_hint": "Shows what your group buys often in shopping lists."
+  },
+  "listmenu": {
+    "title": "List menu",
+    "notify": "Notify me about new items",
+    "message": "Message the group …",
+    "share_text": "Share as text",
+    "print": "Print",
+    "save_template": "Save as template …",
+    "hide_prices": "Hide prices",
+    "show_prices": "Show prices",
+    "copied": "List copied to clipboard",
+    "nothing_open": "Nothing open on the list."
+  },
+  "message": {
+    "title": "Message the group",
+    "going": "I'm going shopping now – anything else?",
+    "done": "Shopping is done.",
+    "look": "Please have a look at the list.",
+    "sent": "Message sent",
+    "too_soon": "Please wait a minute before sending another message.",
+    "received": "{{name}}: {{text}}",
+    "going_hint": "You’ll be told about new items right away for the next 30 minutes."
+  },
+  "templates": {
+    "insert": "Insert template",
+    "none": "No templates yet. Save a list as a template from the list menu.",
+    "pick_title": "Insert template",
+    "save_title": "Save as template",
+    "save_hint": "The {{count}} open items are saved with quantity and details.",
+    "name_placeholder": "e.g. Barbecue",
+    "saved": "Template “{{name}}” saved",
+    "added": "{{count}} items added",
+    "manage": "Templates",
+    "manage_hint": "Templates belong to the group. Insert them via “Insert template” in a shopping list.",
+    "rename": "Rename",
+    "edit_items": "Edit items",
+    "delete_confirm": "Delete template “{{name}}”?",
+    "item_count": "{{count}} items",
+    "add_item": "Add item"
+  },
+  "prices": {
+    "label": "Price",
+    "placeholder": "e.g. 2.49",
+    "invalid": "Please enter a price like 2.49.",
+    "total": "Approx. {{amount}}",
+    "hint": "You can hide prices in the list menu."
+  },
+  "item": {
+    "details": "Details",
+    "details_placeholder": "e.g. lactose-free, the blue pack",
+    "urgent": "Urgent",
+    "urgent_hint": "Shown at the top and everyone is told right away.",
+    "photo": "Photo",
+    "photo_add": "Add photo",
+    "photo_replace": "Change photo",
+    "photo_remove": "Remove photo",
+    "photo_failed": "The photo could not be saved.",
+    "photo_uploading": "Saving photo …",
+    "show_photo": "Show photo",
+    "add": "Add"
+  },
+  "push": {
+    "title": "Notifications in this browser",
+    "hint": "Reminders, new items and group messages – even when Merkio is closed.",
+    "enable": "Turn on",
+    "disable": "Turn off",
+    "on": "On",
+    "denied": "The browser blocks notifications for Merkio. Allow them in the site settings.",
+    "unsupported": "This browser cannot receive notifications.",
+    "ios_hint": "On iPhone and iPad, first “Add to Home Screen” and open Merkio from there.",
+    "server_off": "Browser notifications are not set up on the server yet.",
+    "failed": "Could not turn on notifications."
   }
 }

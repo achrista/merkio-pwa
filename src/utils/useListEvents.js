@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { getAccessToken } from '../api/client'
 
@@ -8,15 +8,15 @@ const API = import.meta.env.VITE_API_URL ?? 'https://api.merkio.de/api/v1'
  * Hält die Einträge einer Liste per SSE aktuell: Änderungen anderer Geräte landen direkt
  * im Query-Cache ['items', listId]. Der Server sendet benannte Events.
  */
-export function useListEvents(listId) {
+export function useListEvents(listId, { onMessage } = {}) {
   const queryClient = useQueryClient()
+  const messageRef = useRef(onMessage)
+  useEffect(() => { messageRef.current = onMessage }, [onMessage])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token || !listId) return
-    const url = `${API}/lists/${listId}/events?access_token=${encodeURIComponent(token)}`
-    const es = new EventSource(url)
+    if (!listId) return
     const key = ['items', Number(listId)]
+    let es = null
 
     const upsert = (item) => {
       queryClient.setQueryData(key, (old) => {
@@ -43,11 +43,51 @@ export function useListEvents(listId) {
       } catch { /* unlesbares Event */ }
     }
 
-    es.addEventListener('locations_changed', onLocations)
-    es.addEventListener('item_created', onUpsert)
-    es.addEventListener('item_updated', onUpsert)
-    es.addEventListener('item_deleted', onDeleted)
+    // Liste geändert (z. B. Preise ein/aus). "notify" ist je Person und kommt
+    // vom Absender – daher nur die gemeinsamen Felder übernehmen.
+    const onListUpdated = (e) => {
+      try {
+        const { name, showPrices } = JSON.parse(e.data)
+        queryClient.setQueryData(['list', Number(listId)], (old) => old && { ...old, name: name ?? old.name, showPrices })
+      } catch { /* unlesbares Event */ }
+    }
+    const onListMessage = (e) => {
+      try { messageRef.current?.(JSON.parse(e.data)) } catch { /* unlesbares Event */ }
+    }
 
-    return () => { es.close() }
+    function open() {
+      const token = getAccessToken()
+      if (!token || es) return
+      es = new EventSource(`${API}/lists/${listId}/events?access_token=${encodeURIComponent(token)}`)
+      es.addEventListener('locations_changed', onLocations)
+      es.addEventListener('item_created', onUpsert)
+      es.addEventListener('item_updated', onUpsert)
+      es.addEventListener('item_deleted', onDeleted)
+      es.addEventListener('list_updated', onListUpdated)
+      es.addEventListener('list_message', onListMessage)
+    }
+    function close() {
+      if (es) { es.close(); es = null }
+    }
+
+    // Unsichtbarer Tab: Verbindung schließen, damit der Server Neues als
+    // Benachrichtigung schickt. Beim Zurückkommen neu verbinden und den Stand
+    // nachladen – Events aus der Zwischenzeit sind sonst verloren.
+    function onVisibility() {
+      if (document.visibilityState === 'hidden') {
+        close()
+      } else {
+        open()
+        queryClient.invalidateQueries({ queryKey: key })
+        queryClient.invalidateQueries({ queryKey: ['list', Number(listId)] })
+      }
+    }
+
+    if (document.visibilityState !== 'hidden') open()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      close()
+    }
   }, [listId, queryClient])
 }
