@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MoreVertical, Bell, MessageCircle, Share2, Printer, BookmarkPlus, Tag, Check } from 'lucide-react'
+import { MoreVertical, Bell, MessageCircle, Share2, Printer, BookmarkPlus, Tag, Check, ClipboardList } from 'lucide-react'
 
 /**
  * Listenmenü (v1.0.22): Benachrichtigung, Nachricht an die Gruppe, Teilen, Drucken,
  * Vorlage speichern, Preise ein-/ausblenden. Nichts davon ist dauerhaft sichtbar.
  */
-export default function ListMenu({ isShopping, notify, showPrices, onNotify, onMessage, onShare, onPrint, onSaveTemplate, onTogglePrices, light }) {
+export default function ListMenu({ isShopping, notify, showPrices, onNotify, onMessage, onShare, onPrint, onSaveTemplate, onInsertTemplate, onTogglePrices, light }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -51,6 +51,8 @@ export default function ListMenu({ isShopping, notify, showPrices, onNotify, onM
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full mt-1 z-40 w-72 bg-white rounded-xl shadow-xl border border-gray-100 py-1">
+          {/* Auf schmalen Geräten steht "Vorlage einfügen" hier statt neben dem Eingabefeld */}
+          {isShopping && onInsertTemplate && <div className="sm:hidden">{entry(ClipboardList, t('templates.insert'), onInsertTemplate)}</div>}
           {entry(Bell, t('listmenu.notify'), onNotify, notify)}
           {isShopping && entry(MessageCircle, t('listmenu.message'), onMessage)}
           {entry(Share2, t('listmenu.share_text'), onShare)}

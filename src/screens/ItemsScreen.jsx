@@ -743,6 +743,7 @@ export default function ItemsScreen() {
         setShowSaveTpl(true)
       }}
       onTogglePrices={togglePrices}
+      onInsertTemplate={() => setShowTplPick(true)}
     />
   )
 
@@ -794,8 +795,8 @@ export default function ItemsScreen() {
       </div>
 
       {/* Add input */}
-      <div className="px-4 py-3 bg-white border-b border-gray-100 flex gap-2">
-        <div className="relative flex-1">
+      <div className="px-3 sm:px-4 py-3 bg-white border-b border-gray-100 flex gap-1.5 sm:gap-2">
+        <div className="relative flex-1 min-w-0">
           <input
             ref={inputRef}
             type="text"
@@ -836,7 +837,7 @@ export default function ItemsScreen() {
             onClick={() => setScanOpen(true)}
             title={t('scan.title')}
             aria-label={t('scan.title')}
-            className="px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+            className="px-2.5 sm:px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
           >
             <ScanLine size={18} />
           </button>
@@ -847,7 +848,7 @@ export default function ItemsScreen() {
           <button
             onClick={() => setShowRecipe(true)}
             title={t('items.import_recipe')}
-            className="px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+            className="px-2.5 sm:px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
           >
             <UtensilsCrossed size={18} />
           </button>
@@ -859,7 +860,7 @@ export default function ItemsScreen() {
             onClick={() => setShowTplPick(true)}
             title={t('templates.insert')}
             aria-label={t('templates.insert')}
-            className="px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
+            className="hidden sm:block px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
           >
             <ClipboardList size={18} />
           </button>
@@ -870,7 +871,7 @@ export default function ItemsScreen() {
           disabled={!newItemName.trim()}
           title={addPlaceholder.replace(/\s*…$/, '')}
           aria-label={addPlaceholder.replace(/\s*…$/, '')}
-          className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
+          className="px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
           style={{ backgroundColor: BLUE }}
         >
           <Plus size={18} />
