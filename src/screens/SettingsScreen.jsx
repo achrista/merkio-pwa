@@ -80,6 +80,8 @@ function GroupSettingsRow({ group, meId, navigate, onDeleteList, onGroupsChanged
     try {
       await api.delete(`/groups/${group.id}/members/${userId}`)
       queryClient.invalidateQueries({ queryKey: ['members', group.id] })
+      // Der Server erneuert dabei den Einladungscode
+      queryClient.invalidateQueries({ queryKey: ['groups'] })
     } catch (err) { console.error('removeMember failed', err) }
   }
 

@@ -22,6 +22,15 @@ export function setTokens(access, refresh) {
 export function clearTokens() {
   localStorage.removeItem('access_token')
   localStorage.removeItem('refresh_token')
+  // Zwischengespeicherte Antworten des Service Workers gehören zum bisherigen Konto
+  if (typeof caches !== 'undefined') caches.delete('api-cache').catch(() => {})
+}
+
+/** Beim Abmelden: Sitzung auf dem Server beenden. Muss vor clearTokens() aufgerufen werden. */
+export function endSession() {
+  const { refresh } = getTokens()
+  if (!refresh) return Promise.resolve()
+  return axios.post(`${BASE_URL}/auth/logout`, { refreshToken: refresh }).catch(() => {})
 }
 
 export function getAccessToken() {

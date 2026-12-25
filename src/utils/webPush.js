@@ -52,6 +52,22 @@ export async function enablePush() {
   return 'on'
 }
 
+/**
+ * Beim Abmelden: Der Server schickt nichts mehr an diesen Browser. Das Abo selbst bleibt
+ * bestehen, damit Benachrichtigungen nach dem nächsten Anmelden wieder da sind (resumePush).
+ */
+export async function pausePush(token) {
+  const sub = await currentSubscription()
+  if (!sub || !token) return
+  await api.delete('/me/web-push', { data: { endpoint: sub.endpoint }, headers: { Authorization: `Bearer ${token}` }, _retry: true })
+}
+
+/** Nach dem Anmelden: ein vorhandenes Abo dem angemeldeten Konto zuordnen. */
+export async function resumePush() {
+  const sub = await currentSubscription()
+  if (sub) await api.post('/me/web-push', sub.toJSON())
+}
+
 export async function disablePush() {
   const sub = await currentSubscription()
   if (!sub) return
