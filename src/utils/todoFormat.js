@@ -10,9 +10,9 @@ function fromDay(s) { const [y, m, d] = s.split('-').map(Number); return new Dat
 export function todayStr(now = new Date()) { return localDay(now) }
 export function addDaysStr(s, n) { const d = fromDay(s); d.setDate(d.getDate() + n); return localDay(d) }
 
-/** Kommender Montag, auch wenn heute Montag ist. */
+/** Kommender Montag. Sonntags der darauf, sonst wäre „Nächste Woche“ dasselbe wie „Morgen“. */
 export function nextMondayStr(today = todayStr()) {
-  return addDaysStr(today, ((8 - fromDay(today).getDay()) % 7) || 7)
+  return addDaysStr(today, 8 - fromDay(today).getDay())
 }
 
 /**
