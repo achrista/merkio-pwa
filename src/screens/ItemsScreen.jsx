@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine, ArrowDownAZ, ClipboardList, X } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, StickyNote, UtensilsCrossed, Store, Flag, LayoutList, Pencil, ScanLine, ArrowDownAZ, CalendarClock, ClipboardList, X } from 'lucide-react'
 import api from '../api/client'
 import NoteEditor from '../components/NoteEditor'
 import ItemRow, { CATEGORY_ICONS } from '../components/ItemRow'
@@ -18,7 +18,8 @@ import { parseItemInput, isSimilarName, mergeQuantity } from '../utils/itemInput
 import { resolveCategoryOrder, mergeCategoryOrder, SHOPPING_CATEGORIES, TODO_CATEGORIES } from '../utils/categories'
 import { parseTaskInput } from '../utils/dateParse'
 import { parseSpokenItems } from '../utils/speech'
-import { formatDue, recurrenceLabel } from '../utils/todoFormat'
+import { compareByDue, formatDue, planBody, recurrenceLabel, undoTickBody } from '../utils/todoFormat'
+import { useDeferredDelete } from '../utils/useDeferredDelete'
 import MicButton from '../components/MicButton'
 import HistoryChips, { historySuggestionsEnabled } from '../components/HistoryChips'
 import Snackbar from '../components/Snackbar'
@@ -31,9 +32,10 @@ const BLUE = '#0050AA'
 const YELLOW = '#FFF000'
 
 const AZ_KEY = 'merkio_az_'
+const DUE_KEY = 'merkio_due_'
 
-function readAz(listId) {
-  try { return localStorage.getItem(AZ_KEY + listId) === '1' } catch { return false }
+function readFlag(key) {
+  try { return localStorage.getItem(key) === '1' } catch { return false }
 }
 
 export default function ItemsScreen() {
@@ -52,12 +54,17 @@ export default function ItemsScreen() {
   const [groupByPriority, setGroupByPriority] = useState(false)
   const [groupByCategory, setGroupByCategory] = useState(false)
   // Ansicht „A–Z“ je Liste, nur in diesem Browser gemerkt; die gespeicherte Reihenfolge bleibt unberührt.
-  const [azByList, setAzByList] = useState({})
-  const sortAz = azByList[listId] ?? readAz(listId)
-  function toggleAz() {
-    const on = !sortAz
-    setAzByList((m) => ({ ...m, [listId]: on }))
-    try { localStorage.setItem(AZ_KEY + listId, on ? '1' : '0') } catch { /* egal */ }
+  // „Nach Fälligkeit“ (To-do) genauso; beide schließen sich aus.
+  const [sortByList, setSortByList] = useState({}) // listId -> 'az' | 'due' | ''
+  const sortMode = sortByList[listId] ?? (readFlag(AZ_KEY + listId) ? 'az' : readFlag(DUE_KEY + listId) ? 'due' : '')
+  const sortAz = sortMode === 'az'
+  function toggleSort(mode) {
+    const next = sortMode === mode ? '' : mode
+    setSortByList((m) => ({ ...m, [listId]: next }))
+    try {
+      localStorage.setItem(AZ_KEY + listId, next === 'az' ? '1' : '0')
+      localStorage.setItem(DUE_KEY + listId, next === 'due' ? '1' : '0')
+    } catch { /* egal */ }
   }
   const [showCatOrder, setShowCatOrder] = useState(false)
   const [noteExpanded, setNoteExpanded] = useState(false)
@@ -83,7 +90,7 @@ export default function ItemsScreen() {
     queryFn: () => api.get(`/lists/${listId}`).then((r) => r.data.list),
   })
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ['items', Number(listId)],
     queryFn: () => api.get(`/lists/${listId}/items`).then((r) => r.data),
   })
@@ -109,13 +116,17 @@ export default function ItemsScreen() {
     enabled: !!groupId,
   })
 
-  const items = data?.items ?? []
+  // To-dos verschwinden beim Löschen sofort, der Server erfährt es nach dem Hinweis
+  const { hidden, remove: removeDeferred, undo: undoDelete, flushAll } = useDeferredDelete()
+  useEffect(() => flushAll, [listId, flushAll])
+  const items = (data?.items ?? []).filter((i) => !hidden.has(i.id))
   const stores = storesData?.stores ?? []
   const members = membersData?.members ?? []
   const listType = listMeta?.type ?? 'shopping'
   const listName = listMeta?.name ?? '…'
   const isNotes = listType === 'notes'
   const isTodo = listType === 'todo'
+  const sortDue = isTodo && sortMode === 'due'
   const storesEnabled = (settingsData?.settings?.storesEnabled ?? 1) === 1
   const activeStores = stores.filter((s) => s.active)
   const canGroupByStore = !isNotes && !isTodo && storesEnabled && activeStores.length > 0
@@ -179,6 +190,17 @@ export default function ItemsScreen() {
     setSnack({ text: t('message.received', { name: msg.actorName, text }) })
   }, [t])
   useListEvents(listId, { onMessage: onListMessage })
+
+  // Aus einer Benachrichtigung (?item=…): die Aufgabe gleich öffnen
+  const [searchParams, setSearchParams] = useSearchParams()
+  const wantedId = Number(searchParams.get('item')) || null
+  useEffect(() => {
+    if (!wantedId || !listMeta || !data) return
+    const wanted = data.items.find((i) => i.id === wantedId)
+    if (!wanted && isFetching) return // älterer Stand aus dem Zwischenspeicher
+    if (wanted && listMeta.type === 'todo') setOpenItem(wanted)
+    setSearchParams({}, { replace: true })
+  }, [wantedId, listMeta, data, isFetching, setSearchParams])
 
   // Autocomplete (shopping lists only, debounced)
   useEffect(() => {
@@ -282,10 +304,9 @@ export default function ItemsScreen() {
       const res = await patchItem(item, { checked: !item.checked })
       // Wiederkehrende Aufgabe: ist weitergesprungen statt abgehakt
       if (res?.previousDueDate !== undefined) {
-        const previous = res.previousDueDate
         setSnack({
           text: t('todo.next_time', { date: formatDue(res.item.dueDate, null, t, i18n.language) }),
-          action: { label: t('todo.undo'), run: () => patchItem(res.item, { dueDate: previous }).catch(() => {}) },
+          action: { label: t('todo.undo'), run: () => patchItem(res.item, undoTickBody(res)).catch(() => {}) },
         })
       }
     } catch (err) { console.error('toggle failed', err) }
@@ -354,6 +375,11 @@ export default function ItemsScreen() {
   }
 
   async function deleteItem(item) {
+    if (isTodo) {
+      removeDeferred(item)
+      setSnack({ text: t('todo.deleted'), action: { label: t('todo.undo'), run: () => undoDelete(item.id) } })
+      return
+    }
     try {
       await api.delete(`/items/${item.id}`)
       invalidate()
@@ -372,10 +398,19 @@ export default function ItemsScreen() {
     } catch (err) { console.error('saveNote failed', err) }
   }
 
-  async function saveItem(item, patch) {
+  async function saveItem(item, patch, moveTo) {
     try {
       await patchItem(item, patch)
     } catch (err) { console.error('saveItem failed', err) }
+    if (!moveTo) return
+    try {
+      await api.post(`/items/${item.id}/move`, { listId: moveTo.id })
+      queryClient.invalidateQueries({ queryKey: ['items', moveTo.id] })
+      setSnack({ text: t('todo.moved', { list: moveTo.name }) })
+    } catch (err) {
+      setSnack({ text: err.response?.data?.error || t('common.error', { msg: err.message }) })
+    }
+    invalidate()
   }
 
   async function importRecipe(ingredients) {
@@ -626,7 +661,7 @@ export default function ItemsScreen() {
   const urgentFirst = (a, b) => (b.priority === 'A') - (a.priority === 'A')
   const activeItems = items
     .filter((i) => !isCheckedItem(i))
-    .sort(sortAz ? compareByName : (a, b) => (a.position - b.position) || (a.id - b.id))
+    .sort(sortAz ? compareByName : sortDue ? compareByDue : (a, b) => (a.position - b.position) || (a.id - b.id))
     .sort(isShopping ? urgentFirst : () => 0)
   // Abgehakte Items: zuletzt Abgehaktes oben (checkedAt absteigend); fehlender
   // Zeitstempel sortiert nach unten. Array.sort ist stabil → bei gleichem checkedAt
@@ -699,6 +734,7 @@ export default function ItemsScreen() {
       onClick={() => setOpenItem(item)}
       onStepToggle={(step, d) => toggleStep(item, step, d)}
       onPhoto={() => setViewPhoto(item)}
+      onPlan={(day) => saveItem(item, planBody(item, day))}
       priceText={showPrices && item.priceCents != null ? formatPrice(itemTotalCents(item), i18n.language) : null}
       done={done}
     />
@@ -905,7 +941,8 @@ export default function ItemsScreen() {
           {canGroupByStore && toggleBtn(groupByStore, () => { setGroupByStore((v) => !v); setGroupByCategory(false) }, Store, t('items.group_by_store'))}
           {canGroupByCategory && toggleBtn(groupByCategory, () => { setGroupByCategory((v) => !v); setGroupByStore(false); setGroupByPriority(false) }, LayoutList, t('items.group_by_category'))}
           {isTodo && toggleBtn(groupByPriority, () => { setGroupByPriority((v) => !v); setGroupByCategory(false) }, Flag, t('items.group_by_priority'))}
-          {toggleBtn(sortAz, toggleAz, ArrowDownAZ, t('items.sort_az'))}
+          {toggleBtn(sortAz, () => toggleSort('az'), ArrowDownAZ, t('items.sort_az'))}
+          {isTodo && toggleBtn(sortDue, () => toggleSort('due'), CalendarClock, t('todo.sort_due'))}
           {groupByCategory && (
             <button
               onClick={() => setShowCatOrder(true)}
@@ -1055,7 +1092,7 @@ export default function ItemsScreen() {
           showPrices={showPrices}
           onPhotoChanged={onPhotoChanged}
           onClose={() => setOpenItem(null)}
-          onSave={(patch) => { saveItem(openItem, patch); setOpenItem(null) }}
+          onSave={(patch, moveTo) => { saveItem(openItem, patch, moveTo); setOpenItem(null) }}
           onDelete={() => { deleteItem(openItem); setOpenItem(null) }}
         />
       )}

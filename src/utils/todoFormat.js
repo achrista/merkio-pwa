@@ -10,6 +10,33 @@ function fromDay(s) { const [y, m, d] = s.split('-').map(Number); return new Dat
 export function todayStr(now = new Date()) { return localDay(now) }
 export function addDaysStr(s, n) { const d = fromDay(s); d.setDate(d.getDate() + n); return localDay(d) }
 
+/** Kommender Montag, auch wenn heute Montag ist. */
+export function nextMondayStr(today = todayStr()) {
+  return addDaysStr(today, ((8 - fromDay(today).getDay()) % 7) || 7)
+}
+
+/**
+ * Änderung für schnelles Umplanen. Bei einer Wiederholung geht der ursprüngliche Termin mit,
+ * damit einmaliges Verschieben den Rhythmus nicht ändert.
+ */
+export function planBody(item, dueDate) {
+  const from = item.recurAnchor || item.dueDate?.slice(0, 10)
+  return dueDate && item.recurrence && from ? { dueDate, recurAnchor: from } : { dueDate }
+}
+
+/** Rückgängig, nachdem eine wiederkehrende Aufgabe beim Abhaken weitergesprungen ist. */
+export function undoTickBody({ previousDueDate, previousRecurAnchor }) {
+  return { dueDate: previousDueDate, recurAnchor: previousRecurAnchor || previousDueDate }
+}
+
+/** Ansicht „Nach Fälligkeit“: Datum, Uhrzeit, Priorität, Position. Ohne Datum/Uhrzeit zuletzt. */
+export function compareByDue(a, b) {
+  const key = (i) => [i.dueDate?.slice(0, 10) || '9999', i.dueTime || '99', i.priority || 'Z'].join(' ')
+  const ka = key(a)
+  const kb = key(b)
+  return ka < kb ? -1 : ka > kb ? 1 : (a.position - b.position) || (a.id - b.id)
+}
+
 /** Kurz für Zeile und Hinweise: "Heute", "Morgen", "Di, 15.12." (+ Uhrzeit). */
 export function formatDue(dueDate, dueTime, t, lang, now = new Date()) {
   if (!dueDate) return ''

@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Trash2, Plus, Repeat, Bell, Camera } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Trash2, Plus, Repeat, Bell, Camera, StickyNote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatDue, dueTone, stepsCount } from '../utils/todoFormat'
+import RescheduleChips from './RescheduleChips'
 
 const BLUE = '#0050AA'
 
@@ -49,13 +50,34 @@ function dueColor(item) {
   return 'text-gray-800'
 }
 
-export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, onStepToggle, onPhoto, priceText, subtitle, done }) {
+export default function ItemRow({ item, stores, members, listType, onToggle, onDelete, onClick, onStepToggle, onPhoto, onPlan, priceText, subtitle, done }) {
   const { t, i18n } = useTranslation()
   const [stepsOpen, setStepsOpen] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
+  const [dragX, setDragX] = useState(0)
+  const touch = useRef(null)
   const isTodo = listType === 'todo'
+  // Nach rechts wischen öffnet das Umplanen (Abkürzung, im Detail geht es auch ohne)
+  const canPlan = isTodo && !done && !!onPlan
+  const swipe = canPlan ? {
+    onTouchStart: (e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } },
+    onTouchMove: (e) => {
+      if (!touch.current) return
+      const dx = e.touches[0].clientX - touch.current.x
+      const dy = Math.abs(e.touches[0].clientY - touch.current.y)
+      setDragX(dx > 10 && dx > dy * 1.5 ? Math.min(dx, 90) : 0)
+    },
+    onTouchEnd: () => {
+      if (dragX >= 60) setPlanOpen((v) => !v)
+      setDragX(0)
+      touch.current = null
+    },
+    onTouchCancel: () => { setDragX(0); touch.current = null },
+  } : {}
   const isShopping = listType === 'shopping'
   // Einkauf (v1.0.22): dringend = priority A, Details = content (eine Zeile)
   const urgent = isShopping && !done && item.priority === 'A'
+  const hasNote = isTodo && typeof item.content === 'string' && !!item.content.trim()
   const details = isShopping && typeof item.content === 'string' ? item.content.trim() : ''
   const checked = !!item.checked
   const categoryColor = CATEGORY_COLORS[item.iconKey] ?? '#cbd5e1'
@@ -85,7 +107,11 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
   }
 
   return (
-    <div className={`bg-white rounded-xl shadow-sm transition-opacity ${done ? 'opacity-50' : ''}`}>
+    <div
+      className={`bg-white rounded-xl shadow-sm transition-opacity ${done ? 'opacity-50' : ''}`}
+      style={canPlan ? { touchAction: 'pan-y', transform: dragX ? `translateX(${dragX}px)` : undefined } : undefined}
+      {...swipe}
+    >
     <div className="flex items-center px-3 py-2 gap-2.5">
       {/* Category dot */}
       <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: categoryColor }} />
@@ -109,7 +135,7 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
           {priceText && <span className="text-gray-400 ml-1.5 text-xs">· {priceText}</span>}
         </div>
         {details && <div className="text-xs text-gray-400 mt-0.5 truncate">{details}</div>}
-        {(meta.length > 0 || (isTodo && dueStr)) && (
+        {(meta.length > 0 || hasNote || (isTodo && dueStr)) && (
           <div className="text-xs text-gray-400 mt-0.5 truncate flex items-center gap-1">
             {isTodo && dueStr && (
               <span className="inline-flex items-center gap-1 shrink-0">
@@ -121,6 +147,7 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
             )}
             {isTodo && dueStr && meta.length > 0 && <span>·</span>}
             {meta.length > 0 && <span className="truncate">{meta.join(' · ')}</span>}
+            {hasNote && <StickyNote size={11} className="shrink-0" role="img" aria-label={t('todo.has_note')} />}
           </div>
         )}
       </button>
@@ -176,6 +203,11 @@ export default function ItemRow({ item, stores, members, listType, onToggle, onD
         </button>
       )}
     </div>
+    {planOpen && canPlan && (
+      <div className="pl-9 pr-3 pb-2">
+        <RescheduleChips withDate value={item.dueDate} onPick={(day) => { setPlanOpen(false); onPlan(day) }} />
+      </div>
+    )}
     {stepsOpen && count && !done && (
       <div className="pl-9 pr-3 pb-2 space-y-1">
         {steps.map((step) => (

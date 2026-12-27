@@ -6,7 +6,8 @@ import api from '../api/client'
 import ItemRow from '../components/ItemRow'
 import ItemDetailModal from '../components/ItemDetailModal'
 import Snackbar from '../components/Snackbar'
-import { formatDue, todayStr } from '../utils/todoFormat'
+import { formatDue, planBody, todayStr, undoTickBody } from '../utils/todoFormat'
+import { useDeferredDelete } from '../utils/useDeferredDelete'
 
 const BLUE = '#0050AA'
 
@@ -44,6 +45,7 @@ export default function TodayScreen() {
   const [soonOpen, setSoonOpen] = useState(false)
   const [openItem, setOpenItem] = useState(null)
   const [snack, setSnack] = useState(null)
+  const deferred = useDeferredDelete()
   const closeSnack = useCallback(() => setSnack(null), [])
 
   const { data: membersData } = useQuery({
@@ -72,12 +74,46 @@ export default function TodayScreen() {
   async function toggle(item) {
     const res = await patch(item, { checked: true })
     if (res?.previousDueDate !== undefined) {
-      const previous = res.previousDueDate
       setSnack({
         text: t('todo.next_time', { date: formatDue(res.item.dueDate, null, t, i18n.language) }),
-        action: { label: t('todo.undo'), run: () => patch(res.item, { dueDate: previous }) },
+        action: { label: t('todo.undo'), run: () => patch(res.item, undoTickBody(res)) },
       })
     }
+  }
+
+  async function save(item, body, moveTo) {
+    await patch(item, body)
+    if (!moveTo) return
+    try {
+      await api.post(`/items/${item.id}/move`, { listId: moveTo.id })
+      queryClient.invalidateQueries({ queryKey: ['items', moveTo.id] })
+      setSnack({ text: t('todo.moved', { list: moveTo.name }) })
+    } catch (err) {
+      setSnack({ text: err.response?.data?.error || t('common.error', { msg: err.message }) })
+    }
+    refresh(item)
+  }
+
+  function remove(item) {
+    deferred.remove(item)
+    setSnack({ text: t('todo.deleted'), action: { label: t('todo.undo'), run: () => deferred.undo(item.id) } })
+  }
+
+  // Nur die hier gezeigten überfälligen Aufgaben, mit Rückgängig
+  async function allToToday(items, today) {
+    const results = await Promise.all(items.map(async (item) => ({ item, res: await patch(item, planBody(item, today)) })))
+    const moved = results.filter((r) => r.res)
+    if (!moved.length) return
+    setSnack({
+      text: t('todo.moved_to_today', { count: moved.length }),
+      action: {
+        label: t('todo.undo'),
+        run: () => moved.forEach(({ item, res }) => patch(res.item, {
+          dueDate: item.dueDate.slice(0, 10),
+          ...(item.recurrence ? { recurAnchor: item.recurAnchor || item.dueDate.slice(0, 10) } : {}),
+        })),
+      },
+    })
   }
 
   async function toggleStep(item, step, done) {
@@ -85,7 +121,7 @@ export default function TodayScreen() {
     refresh(item)
   }
 
-  const { overdue, now, soon } = dueBuckets(data?.items ?? [], data?.today)
+  const { overdue, now, soon } = dueBuckets((data?.items ?? []).filter((i) => !deferred.hidden.has(i.id)), data?.today)
 
   const row = (item) => (
     <ItemRow
@@ -96,14 +132,16 @@ export default function TodayScreen() {
       onToggle={() => toggle(item)}
       onClick={() => setOpenItem(item)}
       onStepToggle={(step, d) => toggleStep(item, step, d)}
+      onPlan={(day) => patch(item, planBody(item, day))}
     />
   )
 
-  const section = (label, items) => items.length > 0 && (
+  const section = (label, items, action) => items.length > 0 && (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2 pt-2 pb-0.5">
         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">{label}</span>
         <span className="text-xs text-gray-400">({items.length})</span>
+        {action}
       </div>
       {items.map(row)}
     </div>
@@ -123,7 +161,11 @@ export default function TodayScreen() {
         {!isLoading && overdue.length + now.length === 0 && (
           <div className="text-center py-16 text-gray-400">{t('today.empty')}</div>
         )}
-        {section(t('today.overdue'), overdue)}
+        {section(t('today.overdue'), overdue, (
+          <button onClick={() => allToToday(overdue, data.today)} className="ml-auto text-xs font-medium px-2 py-1 rounded-lg hover:bg-blue-50" style={{ color: 'var(--pill-fg)' }}>
+            {t('todo.all_to_today')}
+          </button>
+        ))}
         {section(t('today.today'), now)}
         {soon.length > 0 && (
           <div className="space-y-1.5">
@@ -143,8 +185,8 @@ export default function TodayScreen() {
           members={membersData?.members ?? []}
           listType="todo"
           onClose={() => setOpenItem(null)}
-          onSave={(body) => { patch(openItem, body); setOpenItem(null) }}
-          onDelete={async () => { await api.delete(`/items/${openItem.id}`).catch(() => {}); refresh(openItem); setOpenItem(null) }}
+          onSave={(body, moveTo) => { save(openItem, body, moveTo); setOpenItem(null) }}
+          onDelete={() => { remove(openItem); setOpenItem(null) }}
         />
       )}
       <Snackbar message={snack} onClose={closeSnack} />

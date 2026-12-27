@@ -7,6 +7,9 @@ describe('recurrence (gemeinsame Testfaelle)', () => {
   it.each(cases.next)('next $rule ab $due -> $expect', ({ rule, due, today, expect: want }) => {
     expect(nextOccurrence(rule, due, today)).toBe(want)
   })
+  it.each(cases.anchored)('umgeplant $rule $anchor -> $due, dann $expect', ({ rule, anchor, due, today, expect: want }) => {
+    expect(nextOccurrence(rule, due, today, anchor)).toBe(want)
+  })
   it.each(cases.first)('first $rule ab $today -> $expect', ({ rule, today, expect: want }) => {
     expect(firstOccurrence(rule, today)).toBe(want)
   })

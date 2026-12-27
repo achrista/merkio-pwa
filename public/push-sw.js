@@ -20,7 +20,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const d = event.notification.data || {}
-  const path = d.groupId && d.listId ? `/groups/${d.groupId}/lists/${d.listId}/items` : d.url || '/'
+  // Erinnerung und Zuweisung: gleich die Aufgabe öffnen, dort lässt sie sich umplanen
+  const item = d.itemId && ['reminder', 'assigned'].includes(d.type) ? `?item=${encodeURIComponent(d.itemId)}` : ''
+  const path = d.groupId && d.listId ? `/groups/${d.groupId}/lists/${d.listId}/items${item}` : d.url || '/'
   const target = new URL(path, self.location.origin).href
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

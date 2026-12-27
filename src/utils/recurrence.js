@@ -162,13 +162,16 @@ export function firstOccurrence(text, today) {
  * Naechster Termin beim Abhaken: der erste Termin nach `dueDate`. Liegt er vor `today`
  * (Aufgabe war lange ueberfaellig), wird bis zum ersten Termin ab heute weitergezaehlt -
  * es stauen sich keine Termine auf.
+ * `anchor` ist der urspruengliche Termin einer umgeplanten Aufgabe: Gezaehlt wird von dort,
+ * damit einmaliges Verschieben den Rhythmus nicht aendert.
  */
-export function nextOccurrence(text, dueDate, today) {
+export function nextOccurrence(text, dueDate, today, anchor = null) {
   const rule = parseRule(text);
   if (!rule || !isDate(dueDate) || !isDate(today)) return null;
   const t = toDate(today);
-  let d = step(rule, toDate(dueDate));
-  for (let i = 0; d < t && i < MAX_STEPS; i++) d = step(rule, d);
+  const due = toDate(dueDate);
+  let d = step(rule, isDate(anchor) ? toDate(anchor) : due);
+  for (let i = 0; (d < t || d <= due) && i < MAX_STEPS; i++) d = step(rule, d);
   return formatDate(d);
 }
 

@@ -7,7 +7,11 @@ import { parsePrice, priceInput } from '../utils/shopping'
 import { CATEGORY_ICONS, memberDisplayName, parseAssignedIds } from './ItemRow'
 import { splitQuantityAndUnit } from '../utils/itemInput'
 import { parseRule } from '../utils/recurrence'
+import { planBody } from '../utils/todoFormat'
 import StepsEditor from './StepsEditor'
+import RescheduleChips from './RescheduleChips'
+import ContactChips from './ContactChips'
+import MoveListSelect from './MoveListSelect'
 
 const WD = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
 const REMIND_PRESETS = [0, 10, 60, 1440]
@@ -48,6 +52,8 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
   const [quantity, setQuantity] = useState([item.quantity, item.unit].filter(Boolean).join(' '))
   const [priority, setPriority] = useState(item.priority ?? 'B')
   const [dueDate, setDueDate] = useState(item.dueDate ? item.dueDate.slice(0, 10) : '')
+  const [planned, setPlanned] = useState(false) // Datum über einen Chip gesetzt: Rhythmus bleibt
+  const [moveTo, setMoveTo] = useState(null) // { id, name, groupId } | null
   const [storeId, setStoreId] = useState(item.storeId ?? null)
   const [assignedIds, setAssignedIds] = useState(parseAssignedIds(item.assignedTo))
   const [memberQuery, setMemberQuery] = useState('')
@@ -120,14 +126,17 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
     }
     if (isTodo) {
       patch.priority = priority
-      patch.dueDate = dueDate || null
+      const rule = buildRule(repeat, item.recurrence)
+      const sameRule = rule === (item.recurrence ?? '')
+      if (dueDate !== (item.dueDate?.slice(0, 10) ?? '')) {
+        Object.assign(patch, planned && sameRule ? planBody(item, dueDate) : { dueDate: dueDate || null })
+      }
       patch.assignedTo = assignedIds.length ? assignedIds.join(',') : null
       const time = dueDate ? dueTime : ''
       if (time !== (item.dueTime ?? '')) patch.dueTime = time
       // Bei neu gesetzter Uhrzeit immer mitschicken - sonst würde der Server "keine" zu "zur Uhrzeit" machen
       if (time && (!item.dueTime || remindOffset !== (item.remindOffset ?? null))) patch.remindOffset = remindOffset
-      const rule = buildRule(repeat, item.recurrence)
-      if (rule !== (item.recurrence ?? '')) patch.recurrence = rule
+      if (!sameRule) patch.recurrence = rule
       const cleanSteps = steps.filter((st) => st.text.trim()).map((st) => ({ ...st, text: st.text.trim() }))
       if (JSON.stringify(cleanSteps) !== JSON.stringify(item.steps ?? [])) patch.steps = cleanSteps
     } else {
@@ -144,7 +153,7 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
         }
       }
     }
-    onSave(patch)
+    onSave(patch, moveTo)
   }
 
   return (
@@ -167,6 +176,8 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
             placeholder={t('common.name')}
             className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500"
           />
+
+          {isTodo && <ContactChips name={name} note={content} />}
 
           {/* Shopping: quantity + store chips */}
           {!isTodo && (
@@ -239,7 +250,7 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
                   <input
                     type="date"
                     value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
+                    onChange={(e) => { setDueDate(e.target.value); setPlanned(false) }}
                     className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500"
                   />
                   {dueDate && (
@@ -252,8 +263,11 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
                     />
                   )}
                   {dueDate && (
-                    <button onClick={() => { setDueDate(''); setDueTime('') }} className="text-red-500 px-2 py-1 text-sm">✕</button>
+                    <button onClick={() => { setDueDate(''); setDueTime(''); setPlanned(false) }} title={t('todo.remove_date')} aria-label={t('todo.remove_date')} className="text-red-500 px-2 py-1 text-sm">✕</button>
                   )}
+                </div>
+                <div className="mt-2">
+                  <RescheduleChips value={dueDate} onPick={(day) => { setDueDate(day); setPlanned(true) }} />
                 </div>
               </div>
 
@@ -333,6 +347,8 @@ export default function ItemDetailModal({ item, stores, members, listType, showP
               </div>
 
               <StepsEditor steps={steps} onChange={setSteps} />
+
+              <MoveListSelect listId={item.listId} value={moveTo} onChange={setMoveTo} assignedIds={assignedIds} members={members} />
 
               {/* Assignees */}
               {(members?.length ?? 0) > 0 && (
